@@ -1,7 +1,7 @@
 {
-  "name": "blame-chain-backend",
+  "name": "optichain-backend",
   "version": "1.0.0",
-  "description": "BlameChain webhook server with SSE broadcast",
+  "description": "OptiChain.ai backend: API, live feed and analysis pipeline",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -11,8 +11,10 @@
     "setup": "node scripts/setup.js",
     "set-role": "node scripts/set-role.js",
     "send-delay": "node scripts/send-delay.js",
+    "send-fault": "node scripts/send-fault.js",
     "simulate": "node scripts/simulate.js",
-    "pipeline": "node scripts/pipeline.js"
+    "pipeline": "node scripts/pipeline.js",
+    "accuracy": "node accuracy/report.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

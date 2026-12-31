@@ -34,6 +34,10 @@ AI analysis now reads its data from the database instead of trusting the browser
 action, the state of each data source, and vendor scores counted from delivery records. Gemini is removed, so
 the AI analysis described below no longer exists.
 
+**Update, Phase 8.** The accuracy of the causes is measured with one command, the demo runs as a browser test, and the
+app starts with `docker compose up`. All planned phases are done. What is still simulated: shipments, vendors and their
+past deliveries are sample data, and carriers' messages come from the scripted demo or the commands.
+
 The rest of this page describes the code as it was on the audit date.
 
 This replaces the findings in `audit/`, which describe an earlier version of the code. For

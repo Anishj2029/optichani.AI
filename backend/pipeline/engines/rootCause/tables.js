@@ -1,7 +1,7 @@
 // The probabilities behind the root cause engine, with the reason for each.
 //
 // There are only 8 past incidents in the sample data, too few to learn from. These are estimates.
-// Where published figures exist, they set the order of size. Phase 8 measures how well they work.
+// Where published figures exist, they set the order of size. `npm run accuracy` measures how well they work.
 
 const CAUSES = {
   weather: "Bad weather",
@@ -86,7 +86,7 @@ const PLACE = {
 // How likely a yes is for each cause. A no is as likely as the rest.
 const YES = {
   bad_conditions: {
-    weather: [0.9, "Almost always beyond a limit. The limits may miss a local storm"],
+    weather: [0.75, "Measured: the service showed 9 of 12 real storms. It missed dense fog and a cloudburst"],
     breakdown: [0.08, "By chance: about 1 day in 12"],
     customs: [0.08, "By chance"],
     congestion: [0.12, "Bad weather elsewhere fills up ports and roads"],

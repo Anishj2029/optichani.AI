@@ -109,7 +109,7 @@ describe("the root cause engine", () => {
   });
 
   test("one source is not enough either when it is not the carrier", () => {
-    const result = sea(s("bad_weather", "yes"), s("rough_sea", "yes"));
+    const result = road(s("schedule_too_short", "yes"));
     assert.ok(result.probability >= 0.6);
     assert.equal(result.name, null);
     assert.match(result.explanation[0], /only one source points to it/);
@@ -191,7 +191,7 @@ describe("the root cause engine", () => {
   });
 
   test("the explanation gives the reasons for, against, and what is missing", () => {
-    const text = sea(claim("weather"), STOPPED, s("bad_weather", "no", "Everything was within the limits"), s("rough_sea", "no")).explanation;
+    const text = sea(claim("weather"), STOPPED, s("fault_reported", "yes"), s("bad_weather", "no", "Everything was within the limits"), s("rough_sea", "no")).explanation;
     assert.match(text[0], /^Most likely cause: breakdown \(\d+%\)\.$/);
     assert.match(text[1], /The carrier blames the weather, but/);
     assert.match(text.join("\n"), /For breakdown: .*The goods stopped on the way, in the same place for at least 6 hours/);
@@ -229,7 +229,9 @@ describe("what to do about it", () => {
     assert.equal(sea(claim("breakdown"), STOPPED).action, FOR_CAUSE.breakdown);
   });
   test("when the evidence contradicts the carrier, ask for proof first", () => {
-    const result = sea(claim("weather"), STOPPED, s("bad_weather", "no"), s("rough_sea", "no"));
+    const calm = [claim("weather"), STOPPED, s("bad_weather", "no"), s("rough_sea", "no")];
+    assert.match(sea(...calm).action, /^Ask the carrier for proof/); // also when it is not enough to name another cause
+    const result = sea(...calm, s("fault_reported", "yes"));
     assert.equal(result.name, "breakdown");
     assert.match(result.action, /^Ask the carrier for proof of its reason/);
     assert.ok(result.action.endsWith(FOR_CAUSE.breakdown));
@@ -333,17 +335,39 @@ describe("with the whole pipeline", () => {
     assert.match(explanation.join(" "), /The weather or the sea was bad/);
   });
 
-  test("2. a claimed storm with clear skies: no answer while the weather is unknown, then not the weather", async () => {
+  test("1b. a real storm that is confirmed only when the weather service returns", async () => {
+    weather.is = () => STORM;
+    weather.down = true;
+    await play("SH-003-L2", "stopped");
+    await send("SH-003-L2", { delay_hours: 20, reason: "weather" });
+    await pipeline.run();
+    assert.equal((await newest("SH-003-L2")).name, null);
+    weather.down = false;
+    time += 60 * 1000;
+    await pipeline.run();
+    assert.equal((await newest("SH-003-L2")).name, "weather");
+  });
+
+  test("2. a claimed storm with clear skies: the weather is no longer likely, and a fault message settles it", async () => {
     weather.down = true;
     await play("SH-003-L2", "stopped");
     await send("SH-003-L2", { delay_hours: 14, reason: "weather" });
     await pipeline.run();
     const first = await newest("SH-003-L2");
-    assert.equal(first.name, null);
+    assert.deepEqual([first.name, first.causes[0].name], [null, "weather"]);
     assert.match(first.explanation.join(" "), /Not known: the weather \(waiting for open-meteo\)/);
 
     weather.down = false;
     time += 60 * 1000;
+    await pipeline.run();
+    const second = await newest("SH-003-L2");
+    const weatherIn = (r) => r.causes.find((c) => c.name === "weather").probability;
+    // Services miss one storm in four, so clear skies alone do not prove a breakdown
+    assert.deepEqual([second.name, second.causes[0].name], [null, "breakdown"]);
+    assert.ok(weatherIn(second) < weatherIn(first) / 2);
+    assert.match(second.action, /^Ask the carrier for proof/);
+
+    await send("SH-003-L2", { eventType: "vehicle_fault", message: "Engine stopped" });
     await pipeline.run();
     const versions = await causesOf("SH-003-L2");
     assert.equal(versions[0].name, "breakdown");

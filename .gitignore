@@ -29,6 +29,9 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Browser test
+e2e/test-results/
+
 # Temporary files
 *.tmp
 *.temp

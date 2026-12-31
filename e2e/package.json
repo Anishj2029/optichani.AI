@@ -1,0 +1,11 @@
+{
+  "name": "optichain-e2e",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "rehearse": "playwright test --repeat-each=2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

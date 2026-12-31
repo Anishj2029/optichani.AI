@@ -18,7 +18,12 @@ const atPosition = ({ time, position }) => [
 ];
 
 // The date on the calendar of that place, such as 2027-01-26
-const dateAt = (time, timeZone) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(time);
+// One formatter for each time zone, because making one is slow and takes a lot of memory
+const calendars = new Map();
+function dateAt(time, timeZone) {
+  if (!calendars.has(timeZone)) calendars.set(timeZone, new Intl.DateTimeFormat("en-CA", { timeZone }));
+  return calendars.get(timeZone).format(time);
+}
 
 // What day is it in the country where the goods are waiting? Nothing is asked while they are
 // under way, because a holiday far from the goods cannot hold them up.

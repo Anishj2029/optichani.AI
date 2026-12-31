@@ -1,0 +1,39 @@
+# The whole app with one command: docker compose up --build
+# Then open http://localhost:5173. It can be reached from this computer only.
+name: optichain
+
+services:
+  mongo:
+    image: mongo:8
+    volumes: [data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 })"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: backend
+    environment:
+      MONGO_URI: mongodb://mongo:27017/optichain
+      # RECORDED_ANSWERS=true docker compose up    works without internet once it is built
+      RECORDED_ANSWERS: ${RECORDED_ANSWERS:-false}
+    volumes: [settings:/settings]
+    ports: ["127.0.0.1:3001:3001"]
+    depends_on:
+      mongo: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/status | grep -q connected"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    build: frontend
+    ports: ["127.0.0.1:5173:80"]
+    depends_on:
+      backend: { condition: service_healthy }
+
+volumes:
+  data:
+  settings:
