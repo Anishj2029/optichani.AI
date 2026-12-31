@@ -1,7 +1,7 @@
 const { handle } = require("./handle");
-const { readEvidence, readLog, signalsFor } = require("../pipeline");
+const { readAssessments, readEvidence, readLog, signalsFor } = require("../pipeline");
 const { badRequest, readQuery } = require("../services/queryParams");
-const { toApiEvidence, toApiLogEntry, toApiSignals, toApiSource } = require("../services/serializers");
+const { toApiEvidence, toApiLogEntry, toApiRisk, toApiSignals, toApiSource } = require("../services/serializers");
 
 const STATUSES = ["ok", "waiting", "unavailable"];
 
@@ -24,6 +24,12 @@ const listSignals = handle(async (req, res) => {
   res.json(toApiSignals(result));
 });
 
+// Every version of the risk score, newest first. Filters: ?shipment_id=, ?limit=1..200
+const listRisk = handle(async (req, res) => {
+  const { shipment_id: shipmentId, limit } = readQuery(req.query, ["shipment_id"]);
+  res.json((await readAssessments({ shipmentId, limit })).map(toApiRisk));
+});
+
 // Newest first. Filters: ?shipment_id=, ?limit=1..200
 const listLog = handle(async (req, res) => {
   const { shipment_id: shipmentId, limit } = readQuery(req.query, ["shipment_id"]);
@@ -35,4 +41,4 @@ const listSources = handle(async (req, res) => {
   res.json((await req.app.locals.pipeline.health()).map(toApiSource));
 });
 
-module.exports = { listEvidence, listLog, listSignals, listSources };
+module.exports = { listEvidence, listLog, listRisk, listSignals, listSources };

@@ -1,0 +1,110 @@
+// The delay and risk engine: the same input always gives the same answer. It touches no database
+// and no network.
+const { expectedArrivals } = require("./arrivals");
+const {
+  DELAYED_AT_LEAST, FULL_DELAY_HOURS, HIGH, MEDIUM, PASS_ON_HOURS, WEIGHTS, WEIGHT_NEEDED, WORST_ON_TIME_RATE,
+} = require("./settings");
+
+const round = (n) => Math.round(n * 10) / 10;
+const between0and1 = (n) => Math.min(1, Math.max(0, n));
+
+// Each factor gives a value from 0 (no risk) to 1 (full points), or null when nobody can say
+const known = (value, why, signals = []) => ({ value: between0and1(value), why, evidenceIds: signals.flatMap((s) => s.evidenceIds) });
+const missing = (why) => ({ value: null, why, evidenceIds: [] });
+
+const BASIS = {
+  carrier: "according to the carrier",
+  movement: "judging by its movement",
+  earlier_leg: "because of an earlier leg",
+  overdue: "overdue, and no arrival was reported",
+  arrival: "judging by its arrival",
+};
+
+function etaFactor({ leg, arrival }) {
+  if (arrival.delayHours === null) return missing("There is no news about this leg yet");
+  const full = FULL_DELAY_HOURS[leg.type] ?? FULL_DELAY_HOURS.road;
+  const why = arrival.delayHours > 0 ? `${arrival.delayHours} hours late, ${BASIS[arrival.basis]}` : "On time so far";
+  const share = between0and1(arrival.delayHours / full);
+  return known(arrival.isDelayed ? DELAYED_AT_LEAST + (1 - DELAYED_AT_LEAST) * share : share, why);
+}
+
+// A yes from any signal is enough. A no needs a no from all of them.
+function fromSignals(signals, names, calm) {
+  const relevant = signals.filter((s) => names.includes(s.name));
+  const yes = relevant.filter((s) => s.state === "yes");
+  if (yes.length) return known(1, yes.map((s) => s.why).join(". "), yes);
+  const unknown = relevant.filter((s) => s.state === "unknown");
+  if (unknown.length || relevant.length === 0) return missing(unknown[0]?.why ?? "Nothing is known about this");
+  return known(0, calm, relevant);
+}
+
+function carrierFactor({ vendor }) {
+  if (!vendor || !(vendor.totalShipments > 0)) return missing("This carrier has no history yet");
+  const why = `${vendor.name} is on time for ${vendor.onTimeRate}% of its shipments`;
+  return known((100 - vendor.onTimeRate) / (100 - WORST_ON_TIME_RATE), why);
+}
+
+// Faults and traffic are only ever yes or unknown, so a leg that keeps moving counts as no incident
+function incidentFactor({ signals }) {
+  const reported = signals.filter((s) => ["fault_reported", "traffic_reported"].includes(s.name) && s.state === "yes");
+  if (reported.length) return known(1, reported.map((s) => s.why).join(". "), reported);
+  return fromSignals(signals, ["stopped_on_the_way"], "No stop on the way");
+}
+
+function laterLegsFactor({ arrival, later }) {
+  if (later.length === 0) return known(0, "This is the last leg");
+  if (arrival.delayHours === null) return missing("There is no news about this leg yet");
+  const late = later.filter((l) => l.delayHours >= PASS_ON_HOURS);
+  return known(late.length / later.length, `${late.length} of ${later.length} later legs would be late too`);
+}
+
+const FACTORS = [
+  { name: "eta", label: "Expected delay", read: etaFactor },
+  { name: "weather", label: "Weather and sea", read: ({ signals }) => fromSignals(signals, ["bad_weather", "rough_sea"], "Nothing out of the ordinary") },
+  { name: "carrier", label: "Carrier history", read: carrierFactor },
+  { name: "incidents", label: "Stops, faults and traffic", read: incidentFactor },
+  { name: "later_legs", label: "Effect on later legs", read: laterLegsFactor },
+];
+
+// The leg the goods are on now, or else the next one. -1 if every leg is finished.
+function currentLeg(legs) {
+  const underWay = legs.findLastIndex((l) => l.status !== "completed" && l.departedAt);
+  return underWay >= 0 ? underWay : legs.findIndex((l) => l.status !== "completed");
+}
+
+// Adds up the factors. Those that are missing are left out, and the others count for more.
+function score(situation) {
+  const read = FACTORS.map(({ name, label, read }) => ({ name, label, weight: WEIGHTS[name], ...read(situation) }));
+  const weightKnown = read.reduce((sum, f) => sum + (f.value === null ? 0 : f.weight), 0);
+  const factors = read.map((f) => ({ ...f, points: f.value === null ? null : round((100 * f.weight * f.value) / weightKnown) }));
+  if (weightKnown < WEIGHT_NEEDED) return { score: null, level: null, weightKnown, factors };
+
+  const total = Math.round(read.reduce((sum, f) => sum + f.weight * (f.value ?? 0), 0) * (100 / weightKnown));
+  return { score: total, level: total >= HIGH ? "high" : total >= MEDIUM ? "medium" : "low", weightKnown, factors };
+}
+
+//   legs      the legs of one shipment, in order
+//   progress  for each leg ID, how far it has got (from the signals layer)
+//   signals   for each leg ID, its signals
+//   vendors   for each vendor ID, its history
+//   now       used only to see whether a leg is overdue
+function assessShipment({ legs, progress = {}, signals = {}, vendors = {}, now }) {
+  const index = currentLeg(legs);
+  if (index < 0) return null;
+  const arrivals = expectedArrivals({ legs, progress, now });
+  const leg = legs[index];
+  return {
+    legId: leg.legId,
+    ...score({
+      leg,
+      arrival: arrivals[index],
+      later: arrivals.slice(index + 1),
+      signals: signals[leg.legId] ?? [],
+      vendor: vendors[leg.vendorId],
+    }),
+    arrivals,
+    deliveryDelayHours: arrivals.at(-1).delayHours,
+  };
+}
+
+module.exports = { assessShipment, currentLeg };

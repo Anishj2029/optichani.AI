@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useApp } from "../context/AppContext";
 import BlamePanel from "./BlamePanel";
+import { RiskBadge, RiskDetails } from "./Risk";
 import {
   Ship, Plane, Truck, Package,
   ChevronDown, ChevronUp,
@@ -202,7 +203,7 @@ export default function ShipmentTracker() {
                 onClick={() => toggle(s.id)}
               >
                 {/* Col 1: Status + ID + Title */}
-                <div className="flex items-center gap-4 w-2/5">
+                <div className="flex items-center gap-4 w-[36%]">
                   <StatusDot status={cardStatus} />
                   <div className="flex flex-col">
                     <span className="text-sm font-bold text-gray-300">{s.id}</span>
@@ -211,20 +212,25 @@ export default function ShipmentTracker() {
                 </div>
 
                 {/* Col 2: Route */}
-                <div className="flex items-center gap-3 w-1/4 text-sm text-gray-400">
+                <div className="flex items-center gap-3 w-[23%] text-sm text-gray-400">
                   <span className="truncate">{s.origin}</span>
                   <span className="text-gray-600">→</span>
                   <span className="truncate">{s.destination}</span>
                 </div>
 
                 {/* Col 3: Customer + Value */}
-                <div className="flex flex-col w-1/5">
+                <div className="flex flex-col w-[15%]">
                   <span className="text-sm text-gray-300 truncate">{s.customer}</span>
                   <span className="text-xs text-emerald-400/90 font-medium">${s.total_value.toLocaleString()}</span>
                 </div>
 
-                {/* Col 4: Actions */}
-                <div className="flex items-center justify-end gap-4 w-[15%]">
+                {/* Col 4: Risk */}
+                <div className="w-[10%]">
+                  {s.status !== "delivered" && <RiskBadge risk={s.risk} />}
+                </div>
+
+                {/* Col 5: Actions */}
+                <div className="flex items-center justify-end gap-4 w-[16%]">
                   {worstLeg && isDelayed && (
                     <button
                       className="flex items-center gap-1.5 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded shadow-lg shadow-purple-500/20 transition-all"
@@ -249,7 +255,7 @@ export default function ShipmentTracker() {
                 <div className="px-5 py-3 bg-rose-500/5 border-t border-rose-500/10 flex items-center gap-4">
                   <span className="flex items-center gap-1.5 bg-rose-500/10 text-rose-400 text-xs font-semibold px-2.5 py-1 rounded-md border border-rose-500/20">
                     {REASON_ICON[worstLeg.reason] ?? <AlertTriangle size={12} />}
-                    {REASON_LABEL[worstLeg.reason] ?? worstLeg.reason ?? "Reason not given"}
+                    {worstLeg.status_from === "movement" ? "Found by OptiChain" : REASON_LABEL[worstLeg.reason] ?? worstLeg.reason ?? "Reason not given"}
                   </span>
                   <span className="text-sm text-gray-300">{worstLeg.delay_message}</span>
                 </div>
@@ -258,6 +264,7 @@ export default function ShipmentTracker() {
               {/* ── Expanded legs ── */}
               {isOpen && (
                 <div className="p-6 bg-gray-950/50 border-t border-gray-800/80">
+                  {s.status !== "delivered" && <RiskDetails risk={s.risk} />}
                   <div className="text-sm font-semibold text-gray-400 mb-6 uppercase tracking-wider">
                     Leg Breakdown
                   </div>

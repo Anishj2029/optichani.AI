@@ -1,4 +1,5 @@
 const signals = require("./signals");
+const { progressOf } = require("./progress");
 const { situationOf } = require("./situation");
 
 // Answers every question that applies to the leg. It works only from what it is given, so the same
@@ -17,4 +18,10 @@ function readSignals({ leg, time, evidence }) {
     });
 }
 
-module.exports = { readSignals };
+// How far the leg has got compared with its timetable, or null if nobody can say
+function readProgress({ leg, time, evidence }) {
+  const { problem, report, ...progress } = progressOf(situationOf({ leg, time, evidence }));
+  return problem ? null : { ...progress, evidenceId: report.evidenceId };
+}
+
+module.exports = { readProgress, readSignals };

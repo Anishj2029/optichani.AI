@@ -21,7 +21,10 @@ const legSchema = new mongoose.Schema({
   actualETA: { type: Date },
   departedAt: { type: Date },
   status: { type: String, enum: ["pending", "on_track", "at_risk", "delayed", "completed"], default: "pending" },
-  // Set by the latest delay reported on this leg
+  // Who set the status "delayed" or "at_risk": the carrier, or the risk engine from its movement.
+  // The engine takes back only what it set itself.
+  statusFrom: { type: String, enum: ["carrier", "movement"] },
+  // Set by the latest delay on this leg
   delayHours: { type: Number },
   reason: { type: String },
   delayMessage: { type: String },
@@ -39,6 +42,8 @@ const shipmentSchema = new mongoose.Schema(
     totalValue: { type: Number },
     status: { type: String, enum: ["pending", "on_track", "delayed", "at_risk", "delivered", "cancelled"], default: "pending" },
     legs: [legSchema],
+    // The newest answer of the risk engine, copied here so that it comes along with the shipment
+    risk: { type: mongoose.Schema.Types.Mixed },
   },
   { timestamps: true }
 );

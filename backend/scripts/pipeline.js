@@ -2,12 +2,13 @@
 //   npm run pipeline -- log [shipment]
 //   npm run pipeline -- evidence [shipment]
 //   npm run pipeline -- signals [shipment]
+//   npm run pipeline -- risk [shipment]
 //   npm run pipeline -- outage open-meteo on
 //   npm run pipeline -- outage open-meteo off
 const mongoose = require("mongoose");
 const path = require("path");
 const Shipment = require("../models/Shipment");
-const { logEntry, readEvidence, readLog, setOutage, signalsFor, sourceNames } = require("../pipeline");
+const { logEntry, readAssessments, readEvidence, readLog, setOutage, signalsFor, sourceNames } = require("../pipeline");
 
 require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
@@ -15,6 +16,7 @@ const USAGE = `Usage:
   npm run pipeline -- log [shipment]
   npm run pipeline -- evidence [shipment]
   npm run pipeline -- signals [shipment]
+  npm run pipeline -- risk [shipment]
   npm run pipeline -- outage <source> on|off     Sources: ${sourceNames.join(", ")}`;
 
 const clock = (date) => new Date(date).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "medium" });
@@ -45,6 +47,24 @@ const commands = {
         for (const s of signals) console.log(`  ${s.state.padEnd(8)} ${s.name.padEnd(19)} ${s.why}`);
       }
     }
+  },
+
+  // One shipment: the newest score and its factors, then how it developed. Otherwise a line for each.
+  async risk([shipmentId]) {
+    const inWords = (a) => (a.score === null ? "not enough is known" : `${a.score} of 100, ${a.level}`);
+    if (!shipmentId) {
+      const shipments = await Shipment.find().sort({ shipmentId: 1 }).lean();
+      for (const { shipmentId: id, status, risk } of shipments) console.log(`${id}  ${status.padEnd(9)}  ${risk ? inWords(risk) : "not scored yet"}`);
+      return;
+    }
+    const [newest, ...older] = await readAssessments({ shipmentId, limit: 20 });
+    if (!newest) return console.log("Not scored yet.");
+    console.log(`${shipmentId}: ${inWords(newest)}. Based on ${newest.legId}, with ${newest.weightKnown} of 100 points known\n`);
+    for (const f of newest.factors) console.log(`  ${f.points === null ? "unknown" : String(f.points).padStart(7)}  ${f.label.padEnd(25)} ${f.why}`);
+    console.log("\nExpected delays");
+    for (const l of newest.arrivals) console.log(`  ${l.legId}  ${l.delayHours === null ? "unknown" : `${l.delayHours} h (${l.basis})`}`);
+    if (older.length) console.log("\nEarlier scores");
+    for (const a of older) console.log(`  ${clock(a.at)}  ${inWords(a)}`);
   },
 
   async outage([source, state]) {

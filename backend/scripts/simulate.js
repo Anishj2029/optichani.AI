@@ -1,5 +1,6 @@
 // Plays the journey of a leg by sending its position and status through the signed webhook:
 //   npm run simulate -- SH-003-L2 stopped
+//   npm run simulate -- SH-001-L2 stopped 96   standing still for 96 hours instead of 6
 //   npm run simulate -- SH-003              every leg of a shipment
 //   npm run simulate -- all
 const mongoose = require("mongoose");
@@ -11,10 +12,11 @@ const { sendEvent } = require("../services/webhookClient");
 
 require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
-const USAGE = `Usage: npm run simulate -- <leg, shipment or all> [${STORIES.join("|")}]`;
+const USAGE = `Usage: npm run simulate -- <leg, shipment or all> [${STORIES.join("|")}] [hours stopped]`;
 
-async function simulate([target, story = "moving"]) {
-  if (!target || !STORIES.includes(story)) throw new Error(USAGE);
+async function simulate([target, story = "moving", hours]) {
+  const isBadHours = hours !== undefined && !(story === "stopped" && Number(hours) > 0 && Number(hours) <= 1000);
+  if (!target || !STORIES.includes(story) || isBadHours) throw new Error(USAGE);
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
 
   const shipments = await Shipment.find().sort({ shipmentId: 1 }).lean();
@@ -32,7 +34,7 @@ async function simulate([target, story = "moving"]) {
       skipped++;
       continue;
     }
-    const events = planJourney(leg, story);
+    const events = planJourney(leg, story, new Date(), hours && Number(hours));
     for (const [i, event] of events.entries()) {
       await sendEvent({ ...event, shipment_id: shipmentId, eventId: `sim-${leg.legId}-${run}-${i + 1}` });
     }

@@ -9,7 +9,8 @@ const describe = (e) => `${e.kind}${e.legId ? ` for ${e.legId}` : ` for ${e.ship
 const aboutOf = (e) => ({ evidenceId: e.evidenceId, shipmentId: e.shipmentId, legId: e.legId, source: e.source });
 
 // Keeps every fact, and a note of the facts that are missing. `gateway` is how it asks for them.
-function createEvidenceStore({ gateway, sources, log }) {
+// `onFilled(shipmentId)` hears about each missing fact that arrived.
+function createEvidenceStore({ gateway, sources, log, onFilled = () => {} }) {
   const reliabilityOf = Object.fromEntries(sources.map((source) => [source.name, source.reliability]));
 
   // Returns false if the fact is already stored
@@ -71,6 +72,7 @@ function createEvidenceStore({ gateway, sources, log }) {
       aboutOf(evidence),
       { value: answer.value, waitedMs: lateByMs }
     );
+    onFilled(evidence.shipmentId);
     return true;
   }
 
@@ -111,6 +113,6 @@ const countWaiting = async () =>
       .map(({ _id, count }) => [_id, count])
   );
 
-const forgetShipments = (shipmentIds) => Evidence.deleteMany({ shipmentId: { $in: shipmentIds } });
+const forgetEvidence = (shipmentIds) => Evidence.deleteMany({ shipmentId: { $in: shipmentIds } });
 
-module.exports = { createEvidenceStore, readEvidence, readLegEvidence, lastReportTime, countWaiting, forgetShipments };
+module.exports = { createEvidenceStore, readEvidence, readLegEvidence, lastReportTime, countWaiting, forgetEvidence };

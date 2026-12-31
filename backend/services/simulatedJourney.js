@@ -4,11 +4,12 @@ const seaLanes = require("../data/SeaLanes.json");
 const HOUR = 60 * 60 * 1000;
 const SPEED_KMH = { road: 50, sea: 35, air: 800 };
 const STANDING_HOURS = 6;
+const REPORT_EVERY_HOURS = 12; // at least, while standing still
 
 // How far each journey has got by now
 const STORIES = {
   moving: { share: 0.5 }, // half-way, and moving
-  stopped: { share: 0.5, standingHours: STANDING_HOURS }, // half-way, and has not moved for 6 hours
+  stopped: { share: 0.5, standingHours: STANDING_HOURS }, // half-way, and has not moved for 6 hours, or for `hours`
   arrived: { share: 1 },
 };
 
@@ -35,13 +36,14 @@ function pointAlong(path, fraction) {
 //
 // The goods travel at a normal speed. A finished leg keeps its own times,
 // and gets positions only.
-function planJourney(leg, story, now = new Date()) {
+function planJourney(leg, story, now = new Date(), hours = undefined) {
   if (!STORIES[story]) throw new Error(`Unknown story: ${story}`);
   if (!hasBothEnds(leg) || !SPEED_KMH[leg.type]) throw new Error(`${leg.legId} has no coordinates or type. Run npm run seed`);
 
   const path = pathOf(leg);
   const isFinished = leg.status === "completed";
-  const { share, standingHours = 0 } = isFinished ? STORIES.arrived : STORIES[story];
+  const { share, standingHours: usual = 0 } = isFinished ? STORIES.arrived : STORIES[story];
+  const standingHours = usual && (hours ?? usual);
   const end = isFinished ? new Date(leg.actualETA ?? leg.promisedETA).getTime() : now.getTime() - standingHours * HOUR;
   const travelMs = isFinished
     ? end - new Date(leg.departedAt).getTime()
@@ -65,7 +67,10 @@ function planJourney(leg, story, now = new Date()) {
   // Two reports on the way, one shortly before the last, so that a stop can be told from movement
   const shortlyBefore = Math.max(0.8, 1 - HOUR / travelMs);
   for (const fraction of [1 / 3, 2 / 3, shortlyBefore, 1]) add(start + fraction * travelMs, fraction, position);
-  if (standingHours) for (const half of [0.5, 1]) add(end + half * standingHours * HOUR, 1, position);
+  if (standingHours) {
+    const reports = Math.max(2, Math.ceil(standingHours / REPORT_EVERY_HOURS));
+    for (let i = 1; i <= reports; i++) add(end + (i / reports) * standingHours * HOUR, 1, position);
+  }
   if (story === "arrived" && !isFinished) add(end, 1, { eventType: "shipment_status", leg_status: "arrived" });
   return events;
 }
