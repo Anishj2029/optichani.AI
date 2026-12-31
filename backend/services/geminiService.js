@@ -1,4 +1,5 @@
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=";
+const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
+const DEFAULT_MODEL = "gemini-3.8-flash";
 
 async function callGemini(prompt) {
   const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -6,12 +7,15 @@ async function callGemini(prompt) {
     throw new Error("GEMINI_API_KEY is not configured on the server.");
   }
 
-  const response = await fetch(`${GEMINI_URL}${GEMINI_API_KEY}`, {
+  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+  const response = await fetch(`${GEMINI_BASE_URL}/${model}:generateContent?key=${GEMINI_API_KEY}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 3000 },
+      // The limit covers the model's thinking as well as its answer, so it is well above
+      // the ~1,800 tokens the prompts ask for.
+      generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8192 },
     }),
   });
 
@@ -21,7 +25,11 @@ async function callGemini(prompt) {
   }
 
   const data = await response.json();
-  const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const candidate = data.candidates?.[0];
+  if (candidate?.finishReason === "MAX_TOKENS") {
+    throw new Error("Gemini response was cut off at the token limit");
+  }
+  const raw = candidate?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? "").join("");
   if (!raw) throw new Error("Empty response from Gemini");
 
   const cleaned = raw.replace(/```json/gi, "").replace(/```/g, "").trim();

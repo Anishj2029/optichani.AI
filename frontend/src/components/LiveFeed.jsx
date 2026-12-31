@@ -1,4 +1,5 @@
 import { useApp } from "../context/AppContext";
+import { BACKEND_URL } from "../config";
 import { Truck, FileX, CloudLightning, ShieldAlert, Package, Radio } from "lucide-react";
 
 const REASON_ICON = {
@@ -23,16 +24,14 @@ function timeAgo(iso) {
 }
 
 export default function LiveFeed() {
-  const { state, sseStatus, BACKEND } = useApp();
+  const { state, sseStatus } = useApp();
 
   const dotClass = sseStatus === "live" ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : sseStatus === "error" ? "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.5)]" : "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]";
   const statusLabel = sseStatus === "live" ? "Connected · Live"
     : sseStatus === "error" ? "Reconnecting..."
     : "Connecting...";
 
-  const backendHost = BACKEND
-    ? BACKEND.replace("https://", "").replace("http://", "")
-    : "localhost:3001";
+  const backendHost = BACKEND_URL.replace(/^https?:\/\//, "");
 
   return (
     <div className="w-80 border-l border-gray-800 bg-gray-900/40 flex flex-col h-full text-white">
@@ -64,13 +63,15 @@ export default function LiveFeed() {
                 <span className="text-xs text-gray-500 font-mono bg-gray-800 px-1.5 py-0.5 rounded">
                   {ev.leg_id?.split("-").slice(-1)[0]}
                 </span>
-                <span className={`ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded border ${SEV_COLOR[ev.severity] ?? "text-rose-400 bg-rose-500/10 border-rose-500/20"}`}>
-                  {ev.severity?.toUpperCase()}
-                </span>
+                {ev.severity && (
+                  <span className={`ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded border ${SEV_COLOR[ev.severity] ?? "text-rose-400 bg-rose-500/10 border-rose-500/20"}`}>
+                    {ev.severity.toUpperCase()}
+                  </span>
+                )}
               </div>
               <div className="text-sm text-gray-300 mb-1.5 font-medium flex items-center gap-2">
                 <span className="text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded text-xs">+{ev.delay_hours}h</span>
-                <span>{ev.reason.replace("_", " ")}</span>
+                <span>{(ev.reason ?? "reason not given").replace(/_/g, " ")}</span>
               </div>
               <div className="text-xs text-gray-500 bg-gray-950 p-2 rounded border border-gray-800/50">
                 {ev.message}

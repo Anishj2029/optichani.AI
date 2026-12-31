@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useApp } from "../context/AppContext";
 import VendorCard from "./VendorCard";
 import { runVendorAnalysis } from "../services/geminiService";
-import { ShieldCheck, AlertTriangle, FileText, Loader2, RefreshCw } from "lucide-react";
+import { ShieldCheck, AlertTriangle, Loader2, RefreshCw } from "lucide-react";
 
 export default function VendorScorecard() {
   const { state } = useApp();

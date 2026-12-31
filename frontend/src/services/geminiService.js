@@ -1,7 +1,7 @@
-const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:3001";
+import { BACKEND_URL } from "../config";
 
 export async function runBlameTrace({ shipment, leg, vendors }) {
-  const response = await fetch(`${BACKEND}/api/analyze/shipments/${shipment.id}/analyze`, {
+  const response = await fetch(`${BACKEND_URL}/api/analyze/shipments/${shipment.id}/analyze`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ shipment, leg, vendors }),
@@ -16,7 +16,7 @@ export async function runBlameTrace({ shipment, leg, vendors }) {
 }
 
 export async function runVendorAnalysis(vendors) {
-  const response = await fetch(`${BACKEND}/api/analyze/vendors`, {
+  const response = await fetch(`${BACKEND_URL}/api/analyze/vendors`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ vendors }),
