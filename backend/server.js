@@ -5,9 +5,9 @@ const connectDB = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
 const { scriptedEvents } = require("./webhook-events");
 const { normalizeEvent, toLegacySsePayload } = require("./services/eventNormalizer");
+const { errorHandler } = require("./middleware/errorHandler");
 
 dotenv.config();
-connectDB();
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -76,8 +76,10 @@ app.post("/webhook", (req, res) => {
   try {
     const rawEvent = req.body;
     // ensure message default exists before normalization
-    if (!rawEvent.message) rawEvent.message = "Manual delay reported via webhook";
-    
+    if (!rawEvent.message && rawEvent.delay_hours !== undefined) {
+      rawEvent.message = "Manual delay reported via webhook";
+    }
+
     const normalized = normalizeEvent(rawEvent, { source: "manual", provider: "webhook" });
     const legacyPayload = toLegacySsePayload(normalized);
     broadcast(legacyPayload);
@@ -112,7 +114,7 @@ app.get("/", (req, res) => res.send("BlameChain backend running"));
 
 // --- Scripted demo ---
 function startDemoScript() {
-  console.log("\\n[demo] Scripted events armed. Starting in 1.5 seconds...\\n");
+  console.log("\n[demo] Scripted events armed. The first fires in 5 seconds.\n");
   scriptedEvents.forEach(({ delay_ms, event }) => {
     const t = setTimeout(() => {
       console.log(`[demo] Firing event at t=${delay_ms / 1000}s`);
@@ -128,10 +130,18 @@ function startDemoScript() {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`\n✓ BlameChain backend running on port ${PORT}`);
-  console.log(`  SSE stream:   GET  /events`);
-  console.log(`  Manual hook:  POST /webhook`);
-  console.log(`  Reset demo:   POST /reset`);
-  console.log(`  Health check: GET  /status\n`);
-});
+app.use(errorHandler);
+
+// Tests import `app` without opening the port or connecting to the database.
+if (require.main === module) {
+  connectDB();
+  app.listen(PORT, () => {
+    console.log(`\n✓ BlameChain backend running on port ${PORT}`);
+    console.log(`  SSE stream:   GET  /events`);
+    console.log(`  Manual hook:  POST /webhook`);
+    console.log(`  Reset demo:   POST /reset`);
+    console.log(`  Health check: GET  /status\n`);
+  });
+}
+
+module.exports = app;

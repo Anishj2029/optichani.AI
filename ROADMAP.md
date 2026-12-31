@@ -26,16 +26,16 @@ behind this plan are in [PROJECT_STATUS.md](PROJECT_STATUS.md); bug numbers refe
 
 ## Phase 0: stable base
 
-- [ ] Send one response per request in `authMiddleware.js`, and add an Express error handler (bug 1)
-- [ ] Handle a missing `reason` in `LiveFeed.jsx`, and add a React error boundary (bug 2)
-- [ ] Regenerate `frontend/package-lock.json`, and apply `npm audit fix` in both folders (bug 3)
-- [ ] Read the Gemini model from `GEMINI_MODEL`, and default to a current Flash model (bug 4)
-- [ ] Restore the Reset button and the `App.css` import (bug 5)
-- [ ] Ignore `role` at sign-up, and validate sign-up and login input (bugs 7, 15)
-- [ ] Merge the normalizer after fixing how it maps event types and requires `leg_id` (bug 9)
-- [ ] Use `VITE_BACKEND_URL` for SSE, and provide `sseStatus` (bug 13)
-- [ ] Replace the two check scripts with a test runner, and add GitHub Actions for lint, build and tests
-- [ ] Write a root README, and document `VITE_BACKEND_URL`
+- [x] Send one response per request in `authMiddleware.js`, and add an Express error handler (bug 1)
+- [x] Handle a missing `reason` in `LiveFeed.jsx`, and add a React error boundary (bug 2)
+- [x] Regenerate `frontend/package-lock.json`, and apply `npm audit fix` in both folders (bug 3)
+- [x] Read the Gemini model from `GEMINI_MODEL`, and default to a current Flash model (bug 4)
+- [x] Restore the Reset button and the styles lost from `App.css` (bug 5)
+- [x] Ignore `role` at sign-up, and validate sign-up and login input (bugs 7, 15)
+- [x] Merge the normalizer after fixing how it maps event types and requires `leg_id` (bug 9)
+- [x] Use `VITE_BACKEND_URL` for SSE, and provide `sseStatus` (bug 13)
+- [x] Replace the two check scripts with a test runner, and add GitHub Actions for lint, build and tests
+- [x] Write a root README, and document `VITE_BACKEND_URL`
 
 **Done when** a teammate can clone the repository, follow the README and see the demo in 15 minutes,
 with all checks passing.

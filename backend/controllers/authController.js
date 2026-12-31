@@ -8,8 +8,16 @@ const generateToken = (id) => {
   });
 };
 
+// Rejects objects as well as blanks, so a request cannot pass a MongoDB query as a value.
+const isText = (value) => typeof value === "string" && value.trim() !== "";
+
 const registerUser = async (req, res) => {
-  const { name, email, password, role } = req.body;
+  // `role` is deliberately not read from the request: every new account gets the default role.
+  const { name, email, password } = req.body;
+
+  if (![name, email, password].every(isText)) {
+    return res.status(400).json({ message: "Name, email and password are required" });
+  }
 
   try {
     const userExists = await User.findOne({ email });
@@ -25,7 +33,6 @@ const registerUser = async (req, res) => {
       name,
       email,
       password: hashedPassword,
-      role: role || "Operations User",
     });
 
     if (user) {
@@ -46,6 +53,10 @@ const registerUser = async (req, res) => {
 
 const loginUser = async (req, res) => {
   const { email, password } = req.body;
+
+  if (![email, password].every(isText)) {
+    return res.status(400).json({ message: "Email and password are required" });
+  }
 
   try {
     const user = await User.findOne({ email });

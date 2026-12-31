@@ -1,5 +1,5 @@
 import "./BlamePanel.css";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useApp } from "../context/AppContext";
 import { runBlameTrace } from "../services/geminiService";
 import {
@@ -12,7 +12,6 @@ function TypeWriter({ text, speed = 18 }) {
   const [displayed, setDisplayed] = useState("");
 
   useEffect(() => {
-    setDisplayed("");
     let i = 0;
     const interval = setInterval(() => {
       if (i < text.length) {
@@ -36,15 +35,12 @@ const VERDICT_STYLE = {
 
 export default function BlamePanel({ shipment, leg, onClose }) {
   const { state, dispatch } = useApp();
-  const [status, setStatus] = useState("idle");
-  const [result, setResult] = useState(null);
+  const cached = state.blameReports[leg.leg_id]?.result;
+  const [status, setStatus] = useState(cached ? "done" : "loading");
+  const [result, setResult] = useState(cached ?? null);
   const [errorMsg, setErrorMsg] = useState("");
 
   const analyze = async () => {
-    setStatus("loading");
-    setResult(null);
-    setErrorMsg("");
-
     try {
       const data = await runBlameTrace({
         shipment,
@@ -74,14 +70,19 @@ export default function BlamePanel({ shipment, leg, onClose }) {
     }
   };
 
+  const retry = () => {
+    setStatus("loading");
+    setErrorMsg("");
+    analyze();
+  };
+
+  // StrictMode runs effects twice in development; the ref keeps that to one request.
+  const started = useRef(false);
   useEffect(() => {
-    const cached = state.blameReports[leg.leg_id];
-    if (cached?.result) {
-      setResult(cached.result);
-      setStatus("done");
-    } else {
-      analyze();
-    }
+    if (cached || started.current) return;
+    started.current = true;
+    analyze();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the panel opens
   }, []);
 
   const verdictStyle = result
@@ -153,7 +154,7 @@ export default function BlamePanel({ shipment, leg, onClose }) {
               <div style={{ fontSize: 28, marginBottom: 8 }}>⚠️</div>
               <div style={{ color: "var(--red)", fontWeight: 500, marginBottom: 8 }}>Analysis failed</div>
               <div style={{ color: "var(--text-sub)", fontSize: 12, marginBottom: 16 }}>{errorMsg}</div>
-              <button className="retry-btn" onClick={analyze}>
+              <button className="retry-btn" onClick={retry}>
                 <RotateCcw size={12} strokeWidth={2.2} />
                 Retry
               </button>
@@ -191,7 +192,7 @@ export default function BlamePanel({ shipment, leg, onClose }) {
                     Evidence Packet
                   </div>
                   <div className="evidence-summary">
-                    <TypeWriter text={result.summary} speed={16} />
+                    <TypeWriter key={result.summary} text={result.summary} speed={16} />
                   </div>
                 </div>
 

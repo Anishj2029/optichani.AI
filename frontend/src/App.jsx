@@ -7,8 +7,8 @@ import VendorScorecard from "./components/VendorScorecard";
 import LiveFeed from "./components/LiveFeed";
 import Login from "./pages/Login";
 import { Link2, RotateCcw, LogOut, User } from "lucide-react";
-
-const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:3001";
+import { BACKEND_URL } from "./config";
+import "./App.css";
 
 const PrivateRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -18,17 +18,22 @@ const PrivateRoute = ({ children }) => {
 
 function DashboardLayout() {
   const [activeTab, setActiveTab] = useState("tracker");
+  const [resetError, setResetError] = useState(false);
   const { state, dispatch } = useApp();
   const { user, logout } = useAuth();
 
   const delayedCount = state.shipments.filter((s) => s.status === "delayed").length;
-  const atRiskCount  = state.shipments.filter((s) =>
-    s.legs.some((l) => l.status === "at_risk")
-  ).length;
 
   const handleReset = async () => {
-    await fetch(`${BACKEND}/reset`, { method: "POST" });
-    dispatch({ type: "RESET" });
+    setResetError(false);
+    try {
+      const res = await fetch(`${BACKEND_URL}/reset`, { method: "POST" });
+      if (!res.ok) throw new Error(`Reset answered ${res.status}`);
+      dispatch({ type: "RESET" });
+    } catch (err) {
+      console.error(err);
+      setResetError(true);
+    }
   };
 
   return (
@@ -61,6 +66,11 @@ function DashboardLayout() {
         </nav>
 
         <div className="navbar-right flex items-center gap-4">
+          {resetError && <span role="alert" className="text-xs text-rose-400">Reset failed</span>}
+          <button onClick={handleReset} className="text-gray-400 hover:text-white flex items-center gap-2 text-sm transition-colors">
+            <RotateCcw size={16} />
+            Reset Demo
+          </button>
           <div className="flex items-center gap-3 border-r border-gray-700 pr-4">
              <div className="flex flex-col text-right">
                <span className="text-sm font-medium text-white">{user?.name}</span>

@@ -53,7 +53,7 @@ function StatusBadge({ status }) {
 function LegTimeline({ legs }) {
   return (
     <div className="flex flex-col gap-0 ml-4 border-l border-gray-800">
-      {legs.map((leg, i) => (
+      {legs.map((leg) => (
         <div key={leg.leg_id} className="relative pl-6 pb-6 last:pb-0">
           <div className="absolute left-[-5px] top-1">
             <StatusDot status={leg.status} />
@@ -247,7 +247,7 @@ export default function ShipmentTracker() {
                 <div className="px-5 py-3 bg-rose-500/5 border-t border-rose-500/10 flex items-center gap-4">
                   <span className="flex items-center gap-1.5 bg-rose-500/10 text-rose-400 text-xs font-semibold px-2.5 py-1 rounded-md border border-rose-500/20">
                     {REASON_ICON[worstLeg.reason] ?? <AlertTriangle size={12} />}
-                    {REASON_LABEL[worstLeg.reason] ?? worstLeg.reason}
+                    {REASON_LABEL[worstLeg.reason] ?? worstLeg.reason ?? "Reason not given"}
                   </span>
                   <span className="text-sm text-gray-300">{worstLeg.delay_message}</span>
                 </div>

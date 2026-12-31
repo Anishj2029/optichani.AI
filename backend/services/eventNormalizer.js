@@ -19,6 +19,11 @@ function validateCoordinates(lat, lng) {
   return true;
 }
 
+// An event is a delay report only if it says how long the delay is.
+function isDelayReport(event) {
+  return event.delay_hours !== undefined;
+}
+
 function normalizeEvent(rawEvent, options = {}) {
   const warnings = [];
   const receivedAt = new Date().toISOString();
@@ -26,10 +31,13 @@ function normalizeEvent(rawEvent, options = {}) {
   // 1. Determine Event Type
   // Legacy support: if it has delay_hours, treat as shipment_status
   let eventType = rawEvent.eventType || rawEvent.type;
-  if (!eventType && rawEvent.delay_hours !== undefined) {
+  if ((!eventType || eventType === "delay") && isDelayReport(rawEvent)) {
     eventType = "shipment_status";
   }
-  
+
+  if (!eventType) {
+    throw new Error("Provide delay_hours to report a delay, or a supported eventType");
+  }
   if (!SUPPORTED_EVENT_TYPES.includes(eventType)) {
     throw new Error(`Unsupported event type: ${eventType}`);
   }
@@ -38,6 +46,20 @@ function normalizeEvent(rawEvent, options = {}) {
   const shipmentId = rawEvent.shipmentId || rawEvent.shipment_id;
   if (!shipmentId || typeof shipmentId !== "string") {
     throw new Error("Missing or invalid shipmentId");
+  }
+
+  if (isDelayReport(rawEvent)) {
+    if (!rawEvent.leg_id || typeof rawEvent.leg_id !== "string") {
+      throw new Error("Missing or invalid leg_id: a delay must name the leg it affects");
+    }
+    if (!Number.isFinite(rawEvent.delay_hours) || rawEvent.delay_hours <= 0) {
+      throw new Error("Invalid delay_hours: expected a number above 0");
+    }
+    for (const field of ["reason", "message", "severity"]) {
+      if (rawEvent[field] != null && typeof rawEvent[field] !== "string") {
+        throw new Error(`Invalid ${field}: expected text`);
+      }
+    }
   }
 
   // 3. Timestamps
@@ -126,7 +148,8 @@ function normalizeEvent(rawEvent, options = {}) {
 // Helper to map normalized event back to the legacy format required by the frontend SSE listener
 function toLegacySsePayload(normalizedEvent) {
   return {
-    type: "delay", // The frontend listens for msg.type === "delay"
+    // The frontend applies "delay" messages as delays and ignores types it does not know.
+    type: isDelayReport(normalizedEvent.payload) ? "delay" : normalizedEvent.eventType,
     timestamp: normalizedEvent.observedAt,
     source: normalizedEvent.provenance.kind === "simulated" ? "scripted" : "live",
     data: {

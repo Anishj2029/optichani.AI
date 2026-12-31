@@ -9,6 +9,10 @@ MongoDB 8.0, every endpoint was called, and the UI was driven in headless Chrome
 was available, so the Gemini success path was tested in the UI with a stubbed response. Items
 marked *(from code)* were read but not run.
 
+**Update, Phase 0.** Bugs 1, 2, 3, 4, 5, 7, 9, 13 and 15 below are fixed, the normalizer branch is
+merged, and tests now run on every pull request. The fix for bug 4 still needs a run with a real
+Gemini key. The rest of this page describes the code as it was on the audit date.
+
 This replaces the findings in `audit/`, which describe an earlier version of the code. For
 example, those files say Gemini is called from the browser, but it now goes through the backend.
 

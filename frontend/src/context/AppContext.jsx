@@ -1,4 +1,5 @@
-import { createContext, useContext, useReducer, useEffect } from "react";
+import { createContext, useContext, useReducer, useEffect, useState } from "react";
+import { BACKEND_URL } from "../config";
 import shipmentsData from "../data/Shipment.json";
 import vendorsData from "../data/Vendors.json";
 
@@ -77,9 +78,12 @@ const initialState = {
 
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, initialState);
+  const [sseStatus, setSseStatus] = useState("connecting"); // connecting | live | error
 
   useEffect(() => {
-    const es = new EventSource("http://localhost:3001/events");
+    const es = new EventSource(`${BACKEND_URL}/events`);
+
+    es.onopen = () => setSseStatus("live");
 
     es.onmessage = (e) => {
       const msg = JSON.parse(e.data);
@@ -87,11 +91,14 @@ export function AppProvider({ children }) {
       if (msg.type === "reset") dispatch({ type: "RESET" });
     };
 
-    es.onerror = () => console.warn("SSE connection lost — retrying...");
+    es.onerror = () => {
+      console.warn("SSE connection lost — retrying...");
+      setSseStatus("error");
+    };
     return () => es.close();
   }, []);
 
-  return <AppContext.Provider value={{ state, dispatch }}>{children}</AppContext.Provider>;
+  return <AppContext.Provider value={{ state, dispatch, sseStatus }}>{children}</AppContext.Provider>;
 }
 
 export const useApp = () => useContext(AppContext);
