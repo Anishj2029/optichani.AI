@@ -1,7 +1,7 @@
 const { handle } = require("./handle");
-const { readEvidence, readLog } = require("../pipeline");
+const { readEvidence, readLog, signalsFor } = require("../pipeline");
 const { badRequest, readQuery } = require("../services/queryParams");
-const { toApiEvidence, toApiLogEntry, toApiSource } = require("../services/serializers");
+const { toApiEvidence, toApiLogEntry, toApiSignals, toApiSource } = require("../services/serializers");
 
 const STATUSES = ["ok", "waiting", "unavailable"];
 
@@ -10,6 +10,18 @@ const listEvidence = handle(async (req, res) => {
   const { shipment_id: shipmentId, leg_id: legId, status, limit } = readQuery(req.query, ["shipment_id", "leg_id", "status"]);
   if (status !== undefined && !STATUSES.includes(status)) throw badRequest(`status can only be ${STATUSES.join(", ")}`);
   res.json((await readEvidence({ shipmentId, legId, status, limit })).map(toApiEvidence));
+});
+
+// Needs ?shipment_id= and ?leg_id=. With ?time=, the signals are those of that moment
+const listSignals = handle(async (req, res) => {
+  const { shipment_id: shipmentId, leg_id: legId, time } = readQuery(req.query, ["shipment_id", "leg_id", "time"]);
+  if (!shipmentId || !legId) throw badRequest("shipment_id and leg_id are required");
+  const moment = time === undefined ? undefined : new Date(time);
+  if (moment && Number.isNaN(moment.getTime())) throw badRequest("time must be a date, such as 2027-01-26T09:00:00Z");
+
+  const result = await signalsFor({ shipmentId, legId, time: moment });
+  if (!result) return res.status(404).json({ message: `Unknown leg: ${shipmentId}, ${legId}` });
+  res.json(toApiSignals(result));
 });
 
 // Newest first. Filters: ?shipment_id=, ?limit=1..200
@@ -23,4 +35,4 @@ const listSources = handle(async (req, res) => {
   res.json((await req.app.locals.pipeline.health()).map(toApiSource));
 });
 
-module.exports = { listEvidence, listLog, listSources };
+module.exports = { listEvidence, listLog, listSignals, listSources };

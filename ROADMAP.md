@@ -3,7 +3,7 @@
 The project is built around one goal: working out **why** a shipment is late, and how sure we are.
 
 Phases 0 to 2 finished on 31 December 2026, a month early. That time goes to the root cause engine. The
-dates below are latest targets and assume no fixed submission deadline.
+dates below are targets, not deadlines: this is an ongoing project with no submission date.
 
 | Phase | Dates (2027) | Result |
 | --- | --- | --- |
@@ -38,7 +38,6 @@ flowchart TD
   E -. "fill gaps when a source returns" .-> G
   G --> L[("Event log")]
   E --> L
-  N --> L
   R --> L
   C --> L
 ```
@@ -49,7 +48,7 @@ Each layer is a folder in `backend/pipeline/`. It reads only what the layer abov
 
 | Layer | Folder | Takes | Gives | Must not |
 | --- | --- | --- | --- | --- |
-| Sources | `sources/` | Place and time | The service's raw answer | Touch the database, or retry |
+| Sources | `sources/` | A moment on a leg | What to ask, and the answer | Touch the database, or retry |
 | Gateway | `gateway/` | A request for a fact | An answer, or the reason there is none | Know what the fact means |
 | Evidence store | `evidence/` | Raw answers and carrier events | Evidence records | Call a source directly |
 | Signals | `signals/` | Evidence for one leg and time | Yes, no or unknown for each signal | Guess when evidence is missing |
@@ -57,7 +56,7 @@ Each layer is a folder in `backend/pipeline/`. It reads only what the layer abov
 | Root cause engine | `engines/rootCause/` | Signals and the probability tables | Probability of each cause | Touch the database or network |
 | Event log | `log/` | What every layer did | An ordered history | Change or delete an entry |
 
-Two small folders sit beside them: `shared/` has the error types and the web request helper, and `control/` the
+Two small folders sit beside them: `shared/` has the error types, distances and the web request helper, and `control/` the
 test outage switch. `pipeline/index.js` connects the layers, and is the only file the rest of the app imports.
 
 An automated test reads the imports and fails if one layer reaches into another. All layers run in the
@@ -71,10 +70,34 @@ existing backend process. Separate services would add work without making the an
 | `kind`, `source` | `weather`, `open-meteo` |
 | `shipmentId`, `legId` | `SH-003`, `SH-003-L2` |
 | `observedFor` | The time and place the fact describes, and whether the place was reported or estimated |
+| `request` | What the source needs to answer, so that it can be asked later |
 | `fetchedAt` | When we got it |
 | `value` | `{ "max_wind_kmh": 12, "precipitation_mm": 0 }`, the worst of the 6 hours before |
-| `reliability` | `measured`, `modelled` (such as weather), `reported` or `recorded` (replayed for a demo) |
+| `reliability` | `measured`, `modelled` (such as weather), `reported`, `published` (an official list) or `recorded` (replayed for a demo) |
 | `status` | `ok`, `waiting` (will be fetched later) or `unavailable` (never will be) |
+
+### Signals
+
+A signal answers one question about a leg at one moment. It says yes, no or unknown, why, and which evidence it
+used.
+
+| Signal | Legs | "Yes" means | "No" needs |
+| --- | --- | --- | --- |
+| `bad_weather` | All | A limit was reached in the hours before | A value for every limit, at a place we are sure of |
+| `rough_sea` | Sea | Waves of 4 m or more | The same |
+| `holiday` | All | A national holiday where the goods are waiting | A complete list, or goods reported under way |
+| `stopped_on_the_way` | Road, sea | In the same place for 3 hours, away from both ends | A different place within the last 3 hours |
+| `behind_schedule` | All | Behind by an hour and by a tenth of the planned time | A reported position |
+| `schedule_too_short` | Road | Even a car on an empty road needs longer | The normal driving time |
+| `fault_reported`, `traffic_reported` | All, road | The carrier reported one in the last day | Never: not reported is unknown |
+| `claims_weather`, `_breakdown`, `_customs`, `_congestion` | All | The carrier gives this reason | The carrier gives another reason |
+
+- The limits, each with its reason, are in `signals/limits.js`. They are starting values, checked in Phase 8.
+- Signals are worked out from the evidence whenever they are read, and are not stored. A gap that is filled
+  therefore changes them by itself. Phase 6 saves the ones each result used.
+- An estimated position is good enough for a truck, but not for a ship at sea.
+- Progress compares the shortest distance to each end of the leg. For ships on winding routes this is rough: at
+  half of the sailing distance from Colombo to Rotterdam, it says 62%.
 
 ### When a source fails
 
@@ -137,9 +160,10 @@ Rules:
 | --- | --- | --- | --- | --- |
 | Carrier webhook | Position, status, stated reason | All | Not needed | The stated reason may be wrong |
 | [Open-Meteo weather](https://open-meteo.com/en/docs) | Wind, rain, visibility | All | Yes | Non-commercial use, up to 10,000 calls a day, with attribution |
-| [Open-Meteo marine](https://open-meteo.com/en/docs/marine-weather-api) | Wave height | Sea | Yes | Less accurate near the coast |
-| OSRM | Road distance and normal driving time | Road | Not needed | A public demo server, so keep its answers |
-| [Nager.Date](https://github.com/nager/Nager.Date) | Public holidays | Customs stops | Yes | Leaves out Islamic holidays that depend on the moon. For the UAE and Egypt, "no holiday found" means unknown |
+| [Open-Meteo marine](https://open-meteo.com/en/docs/marine-weather-api) | Wave height | Sea | Yes | Less accurate near the coast. No values on land or in the Suez Canal |
+| [OSRM](https://project-osrm.org/) | Road distance and normal driving time | Road | Not needed | A public demo server: one request a second, and answers are kept. Times are for cars |
+| [Nager.Date](https://github.com/nager/Nager.Date) | Public holidays | Where goods wait | Yes | Has no India, UAE or Sri Lanka. "No holiday" is trusted for Germany, France and the Netherlands only |
+| Official lists, in the code | Public holidays in India, the UAE and Sri Lanka | Where goods wait | Yes | Complete for India in 2027. For the UAE and Sri Lanka, fixed dates only. State holidays are left out |
 | [GDELT news](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/) (optional) | Strikes, port closures | Ports | Last 3 months | News matches can be off-topic, so count them as weak evidence |
 | [TomTom traffic](https://developer.tomtom.com/pricing) (optional) | Road congestion now | Road | No | A gap cannot be filled later. Needs a key |
 
@@ -159,12 +183,13 @@ returns, with every step in the event log.
 
 ## Phase 4: data sources
 
-- [ ] Build a simulator that sends position and status events through the signed webhook
-- [ ] Connect marine weather, OSRM and public holidays, each as one file in `sources/`
-- [ ] Use great-circle distance for sea and air progress
-- [ ] Turn evidence into signals: yes, no or unknown, with the limits written down
-- [ ] Record real answers from each source, so tests and the demo run without internet
-- [ ] Optional: GDELT news and TomTom traffic
+- [x] Build a simulator that sends position and status events through the signed webhook
+- [x] Connect marine weather, OSRM and public holidays, each as one file in `sources/`
+- [x] Use great-circle distance for sea and air progress
+- [x] Turn evidence into signals: yes, no or unknown, with the limits written down
+- [x] Record real answers from each source, so tests and the demo run without internet
+- [x] Add India's official holiday list, because Nager.Date does not have India
+- [ ] Optional: GDELT news and TomTom traffic. Left out for now
 
 **Done when** any one source can be switched off without affecting the others, and all 20 sample legs produce
 signals.
@@ -260,7 +285,7 @@ Keep the accuracy tests in Phase 8. They are the strongest evidence in the final
 
 ## Open decisions
 
-- [ ] College submission date
+- [x] Submission date: there is none. This is an ongoing project
 - [ ] Whether to remove Gemini in Phase 7, as planned here
 - [ ] What a Logistics Manager can do that an Operations User cannot
 - [ ] Which repository is official: `optichani.AI` or `OptiChain-AI`

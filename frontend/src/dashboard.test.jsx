@@ -128,6 +128,16 @@ test("the same event is listed once, and a GPS update is not listed", async () =
   expect(screen.getAllByText("+3h")).toHaveLength(1);
 });
 
+test("a shipment whose last leg arrives is shown as delivered", async () => {
+  await openDashboard();
+  await send({
+    type: "shipment_status",
+    event: { id: "evt-2", shipment_id: "SH-005", leg_id: "SH-005-L1", leg_status: "arrived" },
+    shipment: { ...shipment("completed"), status: "delivered" },
+  });
+  expect(screen.getByText("Delivered")).toBeTruthy();
+});
+
 test("reconnecting uses a new ticket and picks up a delay that was missed", async () => {
   vi.useFakeTimers();
   try {

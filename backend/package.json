@@ -11,6 +11,7 @@
     "setup": "node scripts/setup.js",
     "set-role": "node scripts/set-role.js",
     "send-delay": "node scripts/send-delay.js",
+    "simulate": "node scripts/simulate.js",
     "pipeline": "node scripts/pipeline.js"
   },
   "dependencies": {

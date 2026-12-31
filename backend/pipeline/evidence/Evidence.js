@@ -2,11 +2,15 @@ const mongoose = require("mongoose");
 
 // What the value of each kind of evidence may contain
 const VALUE_FIELDS = {
-  carrier_report: ["event_type", "delay_hours", "reason", "severity", "message", "provenance"],
+  carrier_report: ["event_type", "delay_hours", "reason", "severity", "message", "provenance", "leg_status"],
   weather: [
     "max_wind_kmh", "max_gust_kmh", "precipitation_mm", "snowfall_cm", "min_visibility_m",
     "thunderstorm", "hours_covered",
   ],
+  sea_state: ["max_wave_m", "max_swell_m", "hours_covered"],
+  route: ["distance_km", "normal_hours"],
+  // is_holiday is null when nobody can say, and `note` tells why
+  holiday: ["country", "date", "is_holiday", "name", "note"],
 };
 
 const isPlainValue = (v) => v === null || ["number", "string", "boolean"].includes(typeof v);
@@ -22,6 +26,9 @@ const evidenceSchema = new mongoose.Schema(
     legId: { type: String },
     eventId: { type: String }, // the carrier event that made us want this fact
 
+    // What the source needs to answer, kept so that it can be asked again later
+    request: { type: mongoose.Schema.Types.Mixed },
+
     // The moment and place the fact describes, not when it was fetched
     observedFor: {
       time: { type: Date, required: true },
@@ -35,8 +42,9 @@ const evidenceSchema = new mongoose.Schema(
     status: { type: String, required: true, enum: ["ok", "waiting", "unavailable"] },
     problem: { type: String }, // why there is no value
     value: { type: mongoose.Schema.Types.Mixed },
-    // measured by a device, modelled by a service, reported by a person, or recorded earlier for a demo
-    reliability: { type: String, required: true, enum: ["measured", "modelled", "reported", "recorded"] },
+    // measured by a device, modelled by a service, reported by a person, published as an official
+    // or reference list, or recorded earlier for a demo
+    reliability: { type: String, required: true, enum: ["measured", "modelled", "reported", "published", "recorded"] },
     requestedAt: { type: Date, required: true },
     lastTriedAt: { type: Date }, // set while waiting, after a failed call
     fetchedAt: { type: Date },

@@ -1,6 +1,11 @@
 const mongoose = require("mongoose");
 
-const coordinates = { latitude: { type: Number }, longitude: { type: Number } };
+const place = {
+  latitude: { type: Number },
+  longitude: { type: Number },
+  country: { type: String }, // two letters, such as IN
+  timeZone: { type: String }, // such as Asia/Kolkata
+};
 
 const legSchema = new mongoose.Schema({
   legId: { type: String, required: true }, // e.g. SH-001-L1
@@ -10,8 +15,8 @@ const legSchema = new mongoose.Schema({
   type: { type: String }, // road, sea, air
   origin: { type: String },
   destination: { type: String },
-  originLocation: coordinates,
-  destinationLocation: coordinates,
+  originLocation: place,
+  destinationLocation: place,
   promisedETA: { type: Date },
   actualETA: { type: Date },
   departedAt: { type: Date },

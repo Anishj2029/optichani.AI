@@ -22,6 +22,9 @@ now needs a login, a live feed ticket or a webhook signature.
 **Update, Phase 3.** The analysis pipeline exists, with Open-Meteo weather as its first outside source. It
 collects evidence but does not judge it yet.
 
+**Update, Phase 4.** Four more sources are connected: waves, road routes and two for public holidays. Evidence is
+turned into yes, no or unknown signals, and a simulator sends positions and statuses.
+
 The rest of this page describes the code as it was on the audit date.
 
 This replaces the findings in `audit/`, which describe an earlier version of the code. For

@@ -54,6 +54,22 @@ describe("gateway", () => {
     assert.equal(t.gateway.health()[0].failures, 0);
   });
 
+  test("leaves the pause between calls that a source asks for", async () => {
+    let time = 0;
+    const startedAt = [];
+    const gateway = createGateway({
+      sources: [{ name: "shy", kind: "route", pauseMs: 1000, fetch: async () => { startedAt.push(time); time += 300; return {}; } }],
+      log: async () => {},
+      now: () => time,
+      sleep: async (ms) => { time += ms; },
+    });
+    await gateway.call("shy", {});
+    await gateway.call("shy", {});
+    time += 5000;
+    await gateway.call("shy", {});
+    assert.deepEqual(startedAt, [0, 1000, 6300]);
+  });
+
   test("blocks a source after 3 failures in a row, and then leaves it alone", async () => {
     const t = setup([down()]);
     assert.deepEqual(await t.ask(), { status: "failed", problem: "Answered 500" });

@@ -11,6 +11,9 @@ const SUPPORTED_EVENT_TYPES = [
   "supplier_event",
 ];
 
+// What a status event can say about its leg
+const LEG_STATUSES = ["departed", "arrived"];
+
 function validateCoordinates(lat, lng) {
   if (lat == null && lng == null) return true; // Optional
   if (typeof lat !== "number" || typeof lng !== "number") return false;
@@ -34,6 +37,8 @@ function normalizeEvent(rawEvent, options = {}) {
   if ((!eventType || eventType === "delay") && isDelayReport(rawEvent)) {
     eventType = "shipment_status";
   }
+
+  if (!eventType && rawEvent.leg_status !== undefined) eventType = "shipment_status";
 
   if (!eventType) {
     throw new Error("Provide delay_hours to report a delay, or a supported eventType");
@@ -68,6 +73,17 @@ function normalizeEvent(rawEvent, options = {}) {
       if (rawEvent[field] != null && typeof rawEvent[field] !== "string") {
         throw new Error(`Invalid ${field}: expected text`);
       }
+    }
+  }
+
+  if (rawEvent.leg_status !== undefined) {
+    if (!LEG_STATUSES.includes(rawEvent.leg_status)) {
+      throw new Error(`Invalid leg_status: expected ${LEG_STATUSES.join(" or ")}`);
+    }
+    if (eventType !== "shipment_status") throw new Error("Only a shipment_status event can have a leg_status");
+    if (isDelayReport(rawEvent)) throw new Error("Send the delay and the leg_status as two events");
+    if (!rawEvent.leg_id || typeof rawEvent.leg_id !== "string") {
+      throw new Error("Missing or invalid leg_id: a leg_status must name its leg");
     }
   }
 

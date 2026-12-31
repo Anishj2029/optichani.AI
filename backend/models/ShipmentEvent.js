@@ -9,6 +9,7 @@ const shipmentEventSchema = new mongoose.Schema(
     vendorId: { type: String },
     eventType: { type: String, required: true }, // see SUPPORTED_EVENT_TYPES in eventNormalizer.js
     delayHours: { type: Number }, // set only on delay reports
+    legStatus: { type: String, enum: ["departed", "arrived"] }, // set only when a leg starts or ends
     reason: { type: String },
     severity: { type: String },
     message: { type: String },

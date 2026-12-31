@@ -1,0 +1,29 @@
+{
+  "IN": {
+    "from": "Department of Personnel and Training, O.M. 12/2/2023-JCA of 16 July 2026: the 14 holidays compulsory across India",
+    "everyYear": { "01-26": "Republic Day", "08-15": "Independence Day", "10-02": "Mahatma Gandhi's Birthday", "12-25": "Christmas Day" },
+    "completeYears": {
+      "2027": {
+        "2027-03-10": "Id-ul-Fitr",
+        "2027-03-26": "Good Friday",
+        "2027-04-19": "Mahavir Jayanti",
+        "2027-05-17": "Id-ul-Zuha",
+        "2027-05-20": "Buddha Purnima",
+        "2027-06-16": "Muharram",
+        "2027-10-09": "Dussehra",
+        "2027-10-29": "Diwali",
+        "2027-11-14": "Guru Nanak's Birthday"
+      }
+    }
+  },
+  "AE": {
+    "from": "Cabinet Resolution 27 of 2024: only the holidays with a fixed date. The others follow the moon",
+    "everyYear": { "01-01": "New Year's Day", "12-02": "National Day", "12-03": "National Day" },
+    "completeYears": {}
+  },
+  "LK": {
+    "from": "Holidays Act: only the holidays with a fixed date. The full moon days are left out",
+    "everyYear": { "02-04": "Independence Day", "05-01": "May Day", "12-25": "Christmas Day" },
+    "completeYears": {}
+  }
+}

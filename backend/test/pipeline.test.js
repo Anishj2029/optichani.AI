@@ -4,8 +4,9 @@ const { startApp } = require("./helpers/app");
 const { createPipeline, logEntry, readEvidence, readLog, setOutage } = require("../pipeline");
 const Evidence = require("../pipeline/evidence/Evidence");
 const PipelineLog = require("../pipeline/log/PipelineLog");
-const { pointBetween, positionAt } = require("../pipeline/evidence/position");
+const { pointBetween, positionAt } = require("../pipeline/shared/position");
 const { SourceFailure } = require("../pipeline/shared/errors");
+const { atPosition } = require("../pipeline/shared/questions");
 const Shipment = require("../models/Shipment");
 const ShipmentEvent = require("../models/ShipmentEvent");
 const { inOrder } = require("../services/eventService");
@@ -30,6 +31,7 @@ beforeEach(async () => {
     name: "test-weather",
     kind: "weather",
     reliability: "modelled",
+    questions: atPosition,
     asked: [],
     down: false,
     async fetch(request) {
@@ -323,7 +325,9 @@ describe("reading it over the API", () => {
     assert.equal(evidence.find((e) => e.kind === "weather").observed_for.lat, 19.2);
     assert.equal((await server.getJson("/api/evidence?status=waiting")).length, 0);
     assert.equal((await server.getJson("/api/pipeline/log?shipment_id=SH-003&limit=1"))[0].type, "evidence.filled");
-    assert.deepEqual((await server.getJson("/api/pipeline/sources")).map((s) => [s.name, s.state]), [["open-meteo", "working"]]);
+    assert.deepEqual((await server.getJson("/api/pipeline/sources")).map((s) => [s.name, s.state]), [
+      ["open-meteo", "working"], ["open-meteo-marine", "working"], ["osrm", "working"], ["nager-date", "working"], ["official-holidays", "working"],
+    ]);
   });
 
   for (const path of ["/api/evidence?status=maybe", "/api/evidence?limit=0", "/api/evidence?shipment_id[$ne]=x", "/api/pipeline/log?shipment_id[$ne]=x"]) {

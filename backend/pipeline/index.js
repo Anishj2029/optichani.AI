@@ -1,17 +1,30 @@
 // The only file the rest of the app may import. It connects the layers, which do not know
 // about each other:
 //
-//   sources  ->  gateway  ->  evidence store      (Phase 4 adds signals, then the engines)
-//                 every step is written to the log
+//   sources  ->  gateway  ->  evidence store  ->  signals      (the engines come next)
+//                 every step up to here is written to the log
 const Shipment = require("../models/Shipment");
 const ShipmentEvent = require("../models/ShipmentEvent");
 const { setOutage, isOutage } = require("./control/SourceSwitch");
-const { countWaiting, createEvidenceStore, forgetShipments, readEvidence } = require("./evidence/evidenceStore");
+const {
+  countWaiting, createEvidenceStore, forgetShipments, lastReportTime, readEvidence, readLegEvidence,
+} = require("./evidence/evidenceStore");
 const { createGateway } = require("./gateway/gateway");
 const eventLog = require("./log/eventLog");
+const { distanceKm, hasBothEnds, pointBetween } = require("./shared/position");
+const { readSignals } = require("./signals");
+const nagerHolidays = require("./sources/nagerHolidays");
+const officialHolidays = require("./sources/officialHolidays");
+const openMeteoMarine = require("./sources/openMeteoMarine");
 const openMeteoWeather = require("./sources/openMeteoWeather");
+const osrmRoute = require("./sources/osrmRoute");
+const { recorded } = require("./sources/recorded");
 
-const SOURCES = [openMeteoWeather];
+const SOURCES = [openMeteoWeather, openMeteoMarine, osrmRoute, nagerHolidays, officialHolidays];
+
+// With RECORDED_ANSWERS=true, saved answers are used and nothing on the internet is called
+const chooseSources = () => (process.env.RECORDED_ANSWERS === "true" ? SOURCES.map(recorded) : SOURCES);
+
 const CHECK_EVERY_MS = 15 * 1000;
 const EVENTS_AT_ONCE = 100;
 
@@ -39,7 +52,7 @@ function oneAtATime(task) {
 
 // `inOrder(task)` runs a task when no other database change is going on, so that a reset cannot
 // happen halfway through recording an event.
-function createPipeline({ inOrder, isReady = () => true, sources = SOURCES, gatewayOptions = {} }) {
+function createPipeline({ inOrder, isReady = () => true, sources = chooseSources(), gatewayOptions = {} }) {
   const log = eventLog.append;
   const gateway = createGateway({ sources, log, isOutage, ...gatewayOptions });
   const store = createEvidenceStore({ gateway, sources, log });
@@ -102,8 +115,24 @@ function createPipeline({ inOrder, isReady = () => true, sources = SOURCES, gate
   };
 }
 
+// The signals of one leg, or null if there is no such leg. Without a `time`, the moment of the
+// carrier's last report is used. They are worked out from the stored evidence on every call, so
+// they change by themselves when a missing fact arrives.
+async function signalsFor({ shipmentId, legId, time }) {
+  const shipment = await Shipment.findOne({ shipmentId }).lean();
+  const leg = shipment?.legs.find((l) => l.legId === legId);
+  if (!leg) return null;
+  const moment = time ?? (await lastReportTime({ shipmentId, legId })) ?? new Date();
+  const evidence = await readLegEvidence({ shipmentId, legId, time: moment });
+  return { shipmentId, legId, time: moment, signals: readSignals({ leg, time: moment, evidence }) };
+}
+
 module.exports = {
   createPipeline,
+  signalsFor,
+  distanceKm,
+  hasBothEnds,
+  pointBetween,
   forgetShipments,
   readEvidence,
   readLog: eventLog.read,

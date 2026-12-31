@@ -19,7 +19,7 @@ function inOrder(task) {
 
 function toDocument(event, leg) {
   const {
-    eventId, leg_id, vendor_id, vendor_name, delay_hours, reason, severity, message,
+    eventId, leg_id, leg_status, vendor_id, vendor_name, delay_hours, reason, severity, message,
     downstream_legs_at_risk, deviceId, units, simulated, ...rest
   } = event.payload;
 
@@ -30,6 +30,7 @@ function toDocument(event, leg) {
     vendorId: leg?.vendorId, // from our own record of the leg, not from the sender
     eventType: event.eventType,
     delayHours: delay_hours,
+    legStatus: leg_status,
     reason,
     severity,
     message,
@@ -82,6 +83,24 @@ function applyDelay(event) {
   );
 }
 
+// Records that a leg started or ended. Like applyDelay, this can safely run twice.
+function applyLegStatus(event, shipment) {
+  const index = shipment.legs.findIndex((l) => l.legId === event.legId);
+  const leg = shipment.legs[index];
+  const at = new Date(Math.min(event.observedAt, event.receivedAt)); // a sender's clock can run ahead
+
+  const change = {};
+  if (event.legStatus === "departed") {
+    change[`legs.${index}.departedAt`] = at;
+    if (leg.status === "pending") change[`legs.${index}.status`] = "on_track";
+  } else {
+    change[`legs.${index}.actualETA`] = at;
+    change[`legs.${index}.status`] = "completed";
+    if (shipment.legs.every((l, i) => i === index || l.status === "completed")) change.status = "delivered";
+  }
+  return Shipment.updateOne({ shipmentId: shipment.shipmentId }, { $set: change });
+}
+
 // Saves an event, updates its shipment, and returns the message to send to dashboards.
 // `message` is null when the event had already been handled.
 function ingestEvent(rawEvent, options) {
@@ -107,6 +126,7 @@ function ingestEvent(rawEvent, options) {
 
     const isDelay = saved.delayHours != null;
     if (isDelay) await applyDelay(saved);
+    if (saved.legStatus) await applyLegStatus(saved, shipment);
     await ShipmentEvent.updateOne({ eventId: saved.eventId }, { $set: { applied: true } });
 
     outcome.message = {

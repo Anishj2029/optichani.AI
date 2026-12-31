@@ -66,6 +66,7 @@ const toApiEvent = (e) => ({
   leg_id: e.legId,
   vendor_id: e.vendorId,
   delay_hours: e.delayHours,
+  leg_status: e.legStatus,
   reason: e.reason,
   severity: e.severity,
   message: e.message,
@@ -97,6 +98,19 @@ const toApiEvidence = (e) => ({
   fetched_at: e.fetchedAt,
 });
 
+const toApiSignals = (s) => ({
+  shipment_id: s.shipmentId,
+  leg_id: s.legId,
+  time: s.time,
+  signals: s.signals.map((signal) => ({
+    name: signal.name,
+    question: signal.question,
+    state: signal.state, // yes | no | unknown
+    why: signal.why,
+    evidence_ids: signal.evidenceIds,
+  })),
+});
+
 const toApiLogEntry = (entry) => ({
   at: entry.at,
   type: entry.type,
@@ -117,4 +131,4 @@ const toApiSource = (s) => ({
   waiting: s.waiting, // facts still to be fetched
 });
 
-module.exports = { toApiShipment, toApiVendor, toApiEvent, toApiEvidence, toApiLogEntry, toApiSource };
+module.exports = { toApiShipment, toApiVendor, toApiEvent, toApiEvidence, toApiSignals, toApiLogEntry, toApiSource };

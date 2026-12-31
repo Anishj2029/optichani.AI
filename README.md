@@ -78,6 +78,7 @@ in `backend/.env` as `GEMINI_API_KEY` and restart the backend.
 | `TRUST_PROXY` | `backend/.env` | Behind a proxy | Number of proxies, so rate limits count real visitors |
 | `GEMINI_API_KEY` | `backend/.env` | No | Turns on AI analysis |
 | `GEMINI_MODEL` | `backend/.env` | No | Gemini model. Defaults to `gemini-3.8-flash` |
+| `RECORDED_ANSWERS` | `backend/.env` | No | `true` uses saved answers instead of the internet services |
 | `PORT` | `backend/.env` | No | Backend port. Defaults to 3001 |
 | `VITE_BACKEND_URL` | `frontend/.env.local` | No | Backend address. Defaults to `http://localhost:3001` |
 
@@ -85,17 +86,35 @@ Every `VITE_` value ends up in the browser, so never put a secret in one.
 
 ## Analysis pipeline
 
-For every carrier event, the backend collects evidence in the background. For now that is what the carrier
-said, and the weather at that place in the hours before the event. The next phases add more sources, and the
+For every carrier event, the backend collects evidence in the background: what the carrier said, the weather
+in the hours before, waves for ships, the normal driving time for trucks, and public holidays where goods are
+waiting. It turns that into signals: questions answered with yes, no or unknown. The next phases add the
 engines that work out risk and cause. Nothing of this is on the dashboard yet, so look at it from `backend/`:
 
 ```bash
+npm run simulate -- SH-004-L2 stopped # a ship that has not moved for 6 hours
+npm run pipeline -- signals SH-004    # what that means: yes, no or unknown, and why
 npm run pipeline -- evidence          # what is known, waiting or unavailable
 npm run pipeline -- log               # everything that happened, in order
 npm run pipeline -- log SH-003        # the same for one shipment
 ```
 
-To see how it copes with a failing service:
+The simulator sends positions and statuses through the signed webhook. Name a leg, a shipment or `all`, and
+`moving` (the default), `stopped` or `arrived`. Each leg can be played once. `npm run seed` or **Reset Demo**
+clears the journeys.
+
+If you set up the project before Phase 4, run `npm run seed` once. Legs need the country and time zone that
+were added to the sample data.
+
+### Without internet
+
+Set `RECORDED_ANSWERS=true` in `backend/.env` and restart the backend. It then uses answers saved from the real
+services. Weather and waves are always those of 30 December 2026, and holidays those of 2027. Everything that
+comes from a recording is marked as such.
+
+### When a service fails
+
+To see how the pipeline copes:
 
 ```bash
 npm run pipeline -- outage open-meteo on
@@ -103,13 +122,23 @@ npm run send-delay -- SH-005 SH-005-L1 3 weather
 npm run pipeline -- outage open-meteo off
 ```
 
+`open-meteo` can also be `open-meteo-marine`, `osrm`, `nager-date` or `official-holidays`. The others carry on.
 The weather service is blocked after 3 failures, and the missing fact waits. A test call goes out after 1
 minute, then after 2, 4, 8 and 15 minutes. When it works, the weather is fetched for the time of the delay.
 
 Each folder in `backend/pipeline/` is one layer, and a test keeps them apart. The
 [roadmap](ROADMAP.md#the-pipeline) describes the design.
 
-Weather data by [Open-Meteo.com](https://open-meteo.com/), free for non-commercial use. It needs no key.
+The limits behind the signals, such as wind of 62 km/h for a ship, are in `backend/pipeline/signals/limits.js`
+with the reason for each.
+
+### Services used
+
+None needs a key. Weather and waves are by [Open-Meteo.com](https://open-meteo.com/), free for non-commercial
+use. Routes are by [OSRM](https://project-osrm.org/), with data by
+[OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Holidays are by
+[Nager.Date](https://date.nager.at/). It does not have India, the UAE or Sri Lanka, so theirs are copied from
+government lists into `backend/pipeline/sources/officialHolidays.json`. Add India's list there each year.
 
 ## Roles
 
@@ -131,6 +160,7 @@ Roles are changed only with `npm run set-role`, by someone with access to the se
 | `GET /api/vendors` | Signed in | All vendors |
 | `GET /api/events` | Signed in | Events, newest first. Filters: `shipment_id`, `kind=delay`, `limit` (1 to 200, default 50) |
 | `GET /api/evidence` | Signed in | Evidence, newest first. Filters: `shipment_id`, `leg_id`, `status`, `limit` |
+| `GET /api/signals` | Signed in | The signals of one leg. Needs `shipment_id` and `leg_id`. `time` picks a moment other than the last report |
 | `GET /api/pipeline/log` | Signed in | What the pipeline did, newest first. Filters: `shipment_id`, `limit` |
 | `GET /api/pipeline/sources` | Signed in | Whether each source is working or blocked, and how many facts wait for it |
 | `POST /api/analyze/...` | Signed in | AI analysis |
@@ -149,6 +179,10 @@ role that is not allowed 403, and too many requests 429.
 `severity`, `message` and `downstream_legs_at_risk`. Send your own `eventId` if you might send an event
 twice: a repeat answers `"status": "duplicate"` and changes nothing. An unknown shipment or leg answers 404.
 
+An event without `delay_hours` needs an `eventType`, such as `gps_update` with a `location`. To report that a leg
+started or ended, send `leg_id` and `leg_status`, which is `departed` or `arrived`. Add `observedAt` if it
+happened earlier.
+
 Each request must be signed with `WEBHOOK_SECRET`:
 
 | Header | Value |
@@ -156,7 +190,7 @@ Each request must be signed with `WEBHOOK_SECRET`:
 | `X-Webhook-Timestamp` | The time now, in seconds since 1970. It must be within 5 minutes of the server's clock |
 | `X-Webhook-Signature` | HMAC-SHA256 of `<timestamp>.<request body>`, in hex |
 
-`backend/scripts/send-delay.js` is a working example.
+`backend/services/webhookClient.js` is a working example.
 
 ## Tests
 

@@ -1,17 +1,20 @@
 // Looks inside the analysis pipeline, or tests how it copes with a failing source:
 //   npm run pipeline -- log [shipment]
 //   npm run pipeline -- evidence [shipment]
+//   npm run pipeline -- signals [shipment]
 //   npm run pipeline -- outage open-meteo on
 //   npm run pipeline -- outage open-meteo off
 const mongoose = require("mongoose");
 const path = require("path");
-const { logEntry, readEvidence, readLog, setOutage, sourceNames } = require("../pipeline");
+const Shipment = require("../models/Shipment");
+const { logEntry, readEvidence, readLog, setOutage, signalsFor, sourceNames } = require("../pipeline");
 
 require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
 const USAGE = `Usage:
   npm run pipeline -- log [shipment]
   npm run pipeline -- evidence [shipment]
+  npm run pipeline -- signals [shipment]
   npm run pipeline -- outage <source> on|off     Sources: ${sourceNames.join(", ")}`;
 
 const clock = (date) => new Date(date).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "medium" });
@@ -29,6 +32,18 @@ const commands = {
     for (const f of facts.reverse()) {
       const answer = f.status === "ok" ? JSON.stringify(f.value) : f.problem ?? "";
       console.log(`${clock(f.observedFor.time)}  ${(f.legId ?? f.shipmentId).padEnd(10)}  ${f.kind.padEnd(14)}  ${f.status.padEnd(11)}  ${answer}`);
+    }
+  },
+
+  async signals([shipmentId]) {
+    const shipments = await Shipment.find(shipmentId ? { shipmentId } : {}).sort({ shipmentId: 1 }).lean();
+    if (shipments.length === 0) console.log("There is no such shipment.");
+    for (const { shipmentId, legs } of shipments) {
+      for (const { legId, type, origin, destination } of legs) {
+        const { time, signals } = await signalsFor({ shipmentId, legId });
+        console.log(`\n${legId}  ${type}, ${origin} to ${destination}, as of ${clock(time)}`);
+        for (const s of signals) console.log(`  ${s.state.padEnd(8)} ${s.name.padEnd(19)} ${s.why}`);
+      }
     }
   },
 
