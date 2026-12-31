@@ -12,7 +12,9 @@ export default function VendorScorecard() {
   const [aiResult, setAiResult]   = useState(null);
   const [aiError, setAiError]     = useState("");
 
-  const avgOnTime      = Math.round(vendors.reduce((s, v) => s + v.on_time_rate, 0) / vendors.length);
+  const avgOnTime      = vendors.length
+    ? `${Math.round(vendors.reduce((s, v) => s + v.on_time_rate, 0) / vendors.length)}%`
+    : "–";
   const flagged        = vendors.filter((v) => v.on_time_rate < 60).length;
   const totalIncidents = vendors.reduce((s, v) => s + v.incidents.length, 0);
 
@@ -45,7 +47,7 @@ export default function VendorScorecard() {
         </div>
         <div className="flex gap-3 items-center">
           <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-2 text-center">
-            <div className="text-xl font-bold text-emerald-400">{avgOnTime}%</div>
+            <div className="text-xl font-bold text-emerald-400">{avgOnTime}</div>
             <div className="text-[10px] uppercase tracking-wider text-emerald-500/80 font-semibold mt-0.5">Avg On-Time</div>
           </div>
           <div className={`${flagged > 0 ? "bg-rose-500/10 border-rose-500/30" : "bg-gray-900 border-gray-800"} border rounded-xl px-4 py-2 text-center transition-colors`}>

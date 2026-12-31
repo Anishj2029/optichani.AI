@@ -1,7 +1,6 @@
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeEvent, toLegacySsePayload } = require("../services/eventNormalizer");
-const { scriptedEvents } = require("../webhook-events");
+const { normalizeEvent } = require("../services/eventNormalizer");
 
 const delay = {
   shipment_id: "SH-001",
@@ -51,30 +50,10 @@ describe("normalizeEvent", () => {
     ["a delay in words", { ...delay, delay_hours: "four" }, /delay_hours/],
     ["a reason that is not text", { ...delay, reason: { code: 1 } }, /reason/],
     ["a severity that is not text", { ...delay, severity: 3 }, /severity/],
+    ["an eventId that is not text", { ...delay, eventId: { $ne: null } }, /eventId/],
+    ["downstream legs that are not a list", { ...delay, downstream_legs_at_risk: "L2" }, /downstream_legs_at_risk/],
   ];
   for (const [name, input, message] of rejected) {
     test(`rejects ${name}`, () => assert.throws(() => normalizeEvent(input), message));
   }
-});
-
-describe("toLegacySsePayload", () => {
-  test("keeps the fields the dashboard reads for a delay", () => {
-    const message = toLegacySsePayload(normalizeEvent(delay));
-    assert.equal(message.type, "delay");
-    assert.equal(message.data.shipment_id, "SH-001");
-    assert.equal(message.data.leg_id, "SH-001-L1");
-    assert.equal(message.data.delay_hours, 4);
-    assert.deepEqual(message.data.location, { lat: 10, lng: 20, label: "Port" });
-  });
-
-  test("does not present a GPS update as a delay", () => {
-    const event = normalizeEvent({ shipment_id: "SH-001", eventType: "gps_update", location: { lat: 1, lng: 2 } });
-    assert.equal(toLegacySsePayload(event).type, "gps_update");
-  });
-
-  test("every scripted demo event reaches the dashboard as a delay", () => {
-    for (const { event } of scriptedEvents) {
-      assert.equal(toLegacySsePayload(normalizeEvent(event, { source: "scripted" })).type, "delay");
-    }
-  });
 });

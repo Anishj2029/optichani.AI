@@ -42,13 +42,13 @@ with all checks passing.
 
 ## Phase 1: saved data
 
-- [ ] Add incidents to `Vendor`, and `at_risk`, delay hours, reason and severity to `Shipment` legs (bugs 10, 11)
-- [ ] Add `eventId` (unique), severity, location and `observedAt` to `ShipmentEvent`
-- [ ] Fix `seed.js`, make its dates relative to today, and remove the duplicate `data/` copy
-- [ ] Add `GET /api/shipments`, `/api/shipments/:id`, `/api/vendors` and `/api/events`
-- [ ] Save each event, update the shipment, then broadcast. Ignore a repeated `eventId`
-- [ ] Load `AppContext` from the API, and reload it when SSE reconnects
-- [ ] Keep retrying when MongoDB is down, and report it in `/status` (bug 12)
+- [x] Add incidents to `Vendor`, and `at_risk`, delay hours, reason and severity to `Shipment` legs (bugs 10, 11)
+- [x] Add `eventId` (unique), severity, location and `observedAt` to `ShipmentEvent`
+- [x] Fix `seed.js`, make its dates relative to today, and keep one copy of the sample data, in `backend/data/`
+- [x] Add `GET /api/shipments`, `/api/shipments/:id`, `/api/vendors` and `/api/events`
+- [x] Save each event, update the shipment, then broadcast. Ignore a repeated `eventId`
+- [x] Load `AppContext` from the API, and reload it when SSE reconnects
+- [x] Keep retrying when MongoDB is down, and report it in `/status` (bug 12)
 
 **Done when** a delay is still there after refreshing the page and restarting the server.
 

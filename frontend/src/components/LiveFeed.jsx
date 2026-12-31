@@ -20,7 +20,8 @@ function timeAgo(iso) {
   const secs = Math.floor((Date.now() - new Date(iso)) / 1000);
   if (secs < 60)   return `${secs}s ago`;
   if (secs < 3600) return `${Math.floor(secs / 60)}m ago`;
-  return `${Math.floor(secs / 3600)}h ago`;
+  if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`;
+  return `${Math.floor(secs / 86400)}d ago`;
 }
 
 export default function LiveFeed() {
@@ -77,7 +78,7 @@ export default function LiveFeed() {
                 {ev.message}
               </div>
               <div className="text-[10px] text-gray-600 mt-2 text-right font-medium">
-                {timeAgo(ev.timestamp)}
+                {timeAgo(ev.received_at)}
               </div>
             </div>
           ))}

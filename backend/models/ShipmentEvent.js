@@ -2,18 +2,36 @@ const mongoose = require("mongoose");
 
 const shipmentEventSchema = new mongoose.Schema(
   {
-    shipmentId: { type: String, required: true }, // or ObjectId ref Shipment
+    // Sent by the carrier, or generated. Unique, so a repeated webhook is stored once.
+    eventId: { type: String, required: true, unique: true },
+    shipmentId: { type: String, required: true },
     legId: { type: String },
     vendorId: { type: String },
-    eventType: { type: String, required: true }, // "delay", "status_update", "location_update"
-    status: { type: String },
-    delayHours: { type: Number },
+    eventType: { type: String, required: true }, // see SUPPORTED_EVENT_TYPES in eventNormalizer.js
+    delayHours: { type: Number }, // set only on delay reports
     reason: { type: String },
+    severity: { type: String },
     message: { type: String },
-    timestamp: { type: Date, default: Date.now },
-    source: { type: String }, // "webhook", "manual", "scripted"
+    downstreamLegs: [{ type: String }],
+    location: {
+      latitude: { type: Number },
+      longitude: { type: Number },
+      label: { type: String },
+    },
+    observedAt: { type: Date, required: true }, // when it happened, as reported
+    receivedAt: { type: Date, required: true }, // when this server got it
+    provider: { type: String }, // "webhook", "simulator"
+    provenance: { type: String }, // "simulated", "verified"
+    warnings: [{ type: String }],
+    payload: { type: mongoose.Schema.Types.Mixed }, // everything else the sender included
+    // False until the shipment has been updated too. If the server stops in between,
+    // sending the event again finishes the job.
+    applied: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
+
+shipmentEventSchema.index({ receivedAt: -1 });
+shipmentEventSchema.index({ shipmentId: 1, receivedAt: -1 });
 
 module.exports = mongoose.model("ShipmentEvent", shipmentEventSchema);

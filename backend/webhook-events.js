@@ -11,10 +11,14 @@
 // Event 4 is the "nail in the coffin" for FastFreight's scorecard —
 // a second vendor_fault incident on the same carrier in one demo session.
 
+// The fixed eventIds stop a server restart from recording the same delays again.
+// Reset Demo removes the recorded events, so they can play once more.
+
 const scriptedEvents = [
   {
     delay_ms: 5000,
     event: {
+      eventId: "demo-1",
       shipment_id: "SH-003",
       leg_id: "SH-003-L2",
       vendor_id: "V-002",
@@ -35,6 +39,7 @@ const scriptedEvents = [
   {
     delay_ms: 15000,
     event: {
+      eventId: "demo-2",
       shipment_id: "SH-002",
       leg_id: "SH-002-L3",
       vendor_id: "V-002",
@@ -55,6 +60,7 @@ const scriptedEvents = [
   {
     delay_ms: 30000,
     event: {
+      eventId: "demo-3",
       shipment_id: "SH-001",
       leg_id: "SH-001-L3",
       vendor_id: "V-003",
@@ -75,6 +81,7 @@ const scriptedEvents = [
   {
     delay_ms: 50000,
     event: {
+      eventId: "demo-4",
       shipment_id: "SH-004",
       leg_id: "SH-004-L2",
       vendor_id: "V-002",

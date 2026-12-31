@@ -5,6 +5,7 @@ import { useApp } from "./context/AppContext";
 import ShipmentTracker from "./components/ShipmentTracker";
 import VendorScorecard from "./components/VendorScorecard";
 import LiveFeed from "./components/LiveFeed";
+import DataStatus from "./components/DataStatus";
 import Login from "./pages/Login";
 import { Link2, RotateCcw, LogOut, User } from "lucide-react";
 import { BACKEND_URL } from "./config";
@@ -19,9 +20,10 @@ const PrivateRoute = ({ children }) => {
 function DashboardLayout() {
   const [activeTab, setActiveTab] = useState("tracker");
   const [resetError, setResetError] = useState(false);
-  const { state, dispatch } = useApp();
+  const { state, dispatch, reload } = useApp();
   const { user, logout } = useAuth();
 
+  const hasData = state.shipments.length > 0;
   const delayedCount = state.shipments.filter((s) => s.status === "delayed").length;
 
   const handleReset = async () => {
@@ -30,6 +32,7 @@ function DashboardLayout() {
       const res = await fetch(`${BACKEND_URL}/reset`, { method: "POST" });
       if (!res.ok) throw new Error(`Reset answered ${res.status}`);
       dispatch({ type: "RESET" });
+      reload();
     } catch (err) {
       console.error(err);
       setResetError(true);
@@ -90,8 +93,9 @@ function DashboardLayout() {
 
       <div className="main-layout flex h-[calc(100vh-60px)]">
         <div className="content-area flex-1 overflow-y-auto p-6">
-          {activeTab === "tracker" && <ShipmentTracker />}
-          {activeTab === "vendors" && <VendorScorecard />}
+          {!hasData && <DataStatus />}
+          {hasData && activeTab === "tracker" && <ShipmentTracker />}
+          {hasData && activeTab === "vendors" && <VendorScorecard />}
         </div>
         <LiveFeed />
       </div>
