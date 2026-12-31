@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useApp } from "../context/AppContext";
 import BlamePanel from "./BlamePanel";
 import { RiskBadge, RiskDetails } from "./Risk";
+import { CauseLine } from "./Cause";
 import {
   Ship, Plane, Truck, Package,
   ChevronDown, ChevronUp,
@@ -86,6 +87,7 @@ function LegTimeline({ legs }) {
                 })}
               </span>
             </div>
+            <CauseLine cause={leg.cause} details />
             {leg.delay_message && (
               <div className="mt-3 text-sm text-amber-400/90 bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/20 flex items-start gap-2">
                  <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -252,12 +254,15 @@ export default function ShipmentTracker() {
 
               {/* ── Delay alert bar ── */}
               {isDelayed && worstLeg && (
-                <div className="px-5 py-3 bg-rose-500/5 border-t border-rose-500/10 flex items-center gap-4">
-                  <span className="flex items-center gap-1.5 bg-rose-500/10 text-rose-400 text-xs font-semibold px-2.5 py-1 rounded-md border border-rose-500/20">
-                    {REASON_ICON[worstLeg.reason] ?? <AlertTriangle size={12} />}
-                    {worstLeg.status_from === "movement" ? "Found by OptiChain" : REASON_LABEL[worstLeg.reason] ?? worstLeg.reason ?? "Reason not given"}
-                  </span>
-                  <span className="text-sm text-gray-300">{worstLeg.delay_message}</span>
+                <div className="px-5 py-3 bg-rose-500/5 border-t border-rose-500/10">
+                  <div className="flex items-center gap-4">
+                    <span className="flex items-center gap-1.5 bg-rose-500/10 text-rose-400 text-xs font-semibold px-2.5 py-1 rounded-md border border-rose-500/20">
+                      {REASON_ICON[worstLeg.reason] ?? <AlertTriangle size={12} />}
+                      {worstLeg.status_from === "movement" ? "Found by OptiChain" : REASON_LABEL[worstLeg.reason] ?? worstLeg.reason ?? "Reason not given"}
+                    </span>
+                    <span className="text-sm text-gray-300">{worstLeg.delay_message}</span>
+                  </div>
+                  <CauseLine cause={worstLeg.cause} />
                 </div>
               )}
 

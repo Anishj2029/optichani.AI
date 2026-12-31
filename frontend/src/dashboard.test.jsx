@@ -171,6 +171,28 @@ test("a delay found from movement says so, and is not listed as a carrier's mess
   expect(screen.queryByText("+1.5h")).toBeNull();
 });
 
+test("the cause of a delay shows on the card, with the reasons when it is opened", async () => {
+  await openDashboard();
+  const cause = {
+    version: 2, name: "breakdown", label: "Breakdown", probability: 0.68,
+    explanation: ["Most likely cause: breakdown (68%).", "The carrier blames the weather, but the other evidence does not support that."],
+  };
+  await send({ type: "risk", shipment: shipment("delayed", { delay_hours: 14, reason: "weather", cause }) });
+  expect(screen.getByText("Most likely cause: breakdown (68%).")).toBeTruthy();
+  expect(screen.queryByText(/The carrier blames the weather/)).toBeNull();
+  fireEvent.click(screen.getByText("Industrial Machinery"));
+  expect(screen.getByText(/The carrier blames the weather/)).toBeTruthy();
+});
+
+test("AI Analysis sends only the leg's ID", async () => {
+  stored = { ...stored, shipments: [shipment("delayed", { delay_hours: 7 })] };
+  await openDashboard();
+  fireEvent.click(await screen.findByText("AI Analysis"));
+  const [url, { body }] = fetch.mock.calls.find(([u]) => u.includes("/api/analyze"));
+  expect(url).toContain("/api/analyze/shipments/SH-005/analyze");
+  expect(JSON.parse(body)).toEqual({ leg_id: "SH-005-L1" });
+});
+
 test("too little known: no number, and an explanation", async () => {
   await openDashboard();
   await send({ type: "risk", shipment: { ...shipment("on_track"), risk: { ...RISK, score: null, level: null, weight_known: 20 } } });

@@ -15,7 +15,7 @@ const ALLOWED = {
   evidence: ["shared", "mongoose", "crypto"],
   signals: ["shared"],
   engines: ["shared"],
-  results: ["mongoose"],
+  results: ["shared", "mongoose"],
   log: ["mongoose"],
   control: ["mongoose"],
 };

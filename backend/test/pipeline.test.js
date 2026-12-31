@@ -52,8 +52,8 @@ const newPipeline = (sources = [source]) =>
 const at = "2026-12-30T12:00:00.000Z";
 const delay = { eventId: "carrier-1", shipment_id: "SH-003", leg_id: "SH-003-L2", delay_hours: 14, reason: "weather", observedAt: at, location: { lat: 19.2, lng: 65.8 } };
 const weatherFor = async (shipmentId) => (await readEvidence({ shipmentId, limit: 200 })).filter((e) => e.kind === "weather");
-// Risk scores are tested in risk.test.js
-const logTypes = async () => (await readLog({ limit: 200 })).reverse().map((e) => e.type).filter((t) => !/^(risk|delay)\./.test(t));
+// Risk scores and causes are tested in risk.test.js and rootCause.test.js
+const logTypes = async () => (await readLog({ limit: 200 })).reverse().map((e) => e.type).filter((t) => !/^(risk|delay|cause)\./.test(t));
 
 describe("a carrier event becomes evidence", () => {
   test("what the carrier said, and the weather at that place and time", async () => {

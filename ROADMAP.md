@@ -88,6 +88,7 @@ used.
 | `rough_sea` | Sea | Waves of 4 m or more | The same |
 | `holiday` | All | A national holiday where the goods are waiting | A complete list, or goods reported under way |
 | `stopped_on_the_way` | Road, sea | In the same place for 3 hours, away from both ends | A different place within the last 3 hours |
+| `waiting_at_an_end` | All | At the start or end of the leg | Reported on the way |
 | `behind_schedule` | All | Behind by an hour and by a tenth of the planned time | A reported position |
 | `schedule_too_short` | Road | Even a car on an empty road needs longer | The normal driving time |
 | `fault_reported`, `traffic_reported` | All, road | The carrier reported one in the last day | Never: not reported is unknown |
@@ -122,7 +123,7 @@ Bayes' theorem, with one row of numbers per signal:
 P(cause | signals)  is proportional to  P(cause) x P(signal 1 | cause) x P(signal 2 | cause) x ...
 ```
 
-The results are scaled to add up to 100%. In this example, a carrier blames the weather while the weather
+The results are scaled to add up to 100%. In this example, with simple numbers, a carrier blames the weather while the weather
 service is down. Values are in %.
 
 | What the engine knows | Weather | Breakdown | Customs | Congestion | Other |
@@ -152,8 +153,22 @@ Rules:
 - A carrier's stated reason is evidence, not the truth.
 - A missing signal is left out of the product. It never counts as "no".
 - Each update recalculates from all the evidence. Nothing is counted twice, and the order of arrival does not matter.
-- The theorem in this form assumes signals are independent once the cause is known. Signals that move together,
-  such as wind and waves, are therefore joined into one.
+- The theorem in this form assumes signals are independent once the cause is known. Signals that move together
+  are therefore joined into one: wind and waves are one storm, and a carrier that names a breakdown and also
+  reports a fault is one voice. A holiday counts only where goods are waiting.
+- A cause is named from 60%, and only if two independent sources point to it, one of them clearly and not the
+  carrier. The sources are the carrier's word, the positions, the weather services, the calendar and the route
+  service.
+- The evidence is that of the moment the delay was reported or found. Weather counts from the day before. A
+  stop also counts if it shows only in the day after. For the reason, the carrier's newest word counts.
+
+The starting probabilities differ for road, sea and air. Studies of liner shipping
+[since Notteboom (2006)](https://doi.org/10.1057/palgrave.mel.9100148) name port congestion as the main cause of
+late ships. For flights, [US figures](https://www.bts.gov/archive/publications/pocket_guide_to_transportation/2017/5_performance/table5_4_text)
+put 5% on extreme weather, 23% on the air traffic system, 32% on the airline and 40% on aircraft that came in late.
+A study for India's road ministry found trucks
+[waiting up to a day each to load and unload](https://www.newsbytesapp.com/news/business/trucking-delays-on-highways-prompt-government-intervention/story).
+All other numbers are estimates, each with a reason in `engines/rootCause/tables.js`.
 
 ### Data sources
 
@@ -224,6 +239,8 @@ Starting weights, to be checked in Phase 8:
 | Stops, faults and traffic | 10 |
 | Later legs affected | 10 |
 
+The score judges the most delayed leg. Without a delay, it judges the leg under way.
+
 A missing factor is left out and named, and the others count for more. With less than 50 of the 100 points
 known there is no score. A new version is saved when the score, a factor or an expected delay changes. All
 numbers are in `engines/risk/settings.js`.
@@ -232,14 +249,14 @@ numbers are in `engines/risk/settings.js`.
 
 ## Phase 6: root cause engine
 
-- [ ] Fix the list of causes: weather, breakdown, customs, congestion, carrier operations, other
-- [ ] Write the probability tables for road, sea and air, with a reason for every number
-- [ ] Combine them with Bayes' theorem in a pure function, starting from the unit test above
-- [ ] Join signals that move together, so one storm is not counted twice
-- [ ] Answer "not enough evidence" below 60%, or with fewer than two independent sources
-- [ ] Recalculate when evidence arrives, and save each result as a new version with the evidence IDs it used
-- [ ] Explain each result in plain sentences built from the evidence for and against it
-- [ ] Change the analysis route to take a shipment and leg ID only, and read the rest from the database
+- [x] Fix the list of causes: weather, breakdown, customs, congestion, carrier operations, other
+- [x] Write the probability tables for road, sea and air, with a reason for every number
+- [x] Combine them with Bayes' theorem in a pure function, starting from the unit test above
+- [x] Join signals that move together, so one storm is not counted twice
+- [x] Answer "not enough evidence" below 60%, or with fewer than two independent sources
+- [x] Recalculate when evidence arrives, and save each result as a new version with the evidence IDs it used
+- [x] Explain each result in plain sentences built from the evidence for and against it
+- [x] Change the analysis route to take a shipment and leg ID only, and read the rest from the database
 
 The sample data has only 8 past incidents, too few to learn probabilities from. The starting values are
 informed estimates, and the report should say so.

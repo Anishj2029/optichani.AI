@@ -93,10 +93,11 @@ const readEvidence = ({ shipmentId, legId, status, limit }) => {
   return Evidence.find(filter).sort({ "observedFor.time": -1, _id: -1 }).limit(limit).lean();
 };
 
-// What is known about one leg around `time`: a day of reports and outside facts, and two things
-// that stay relevant for longer, the reported delays and the normal driving time.
-const readLegEvidence = ({ shipmentId, legId, time }) => {
-  const around = { $gte: new Date(time.getTime() - 24 * HOUR), $lte: new Date(time.getTime() + HOUR) };
+// What is known about one leg around `time`: a day of reports and outside facts (or as many hours
+// before and after as asked), and two things that stay relevant for longer, the reported delays and
+// the normal driving time.
+const readLegEvidence = ({ shipmentId, legId, time, before = 24, after = 0 }) => {
+  const around = { $gte: new Date(time.getTime() - before * HOUR), $lte: new Date(time.getTime() + (after + 1) * HOUR) };
   return Evidence.find({
     shipmentId,
     legId,

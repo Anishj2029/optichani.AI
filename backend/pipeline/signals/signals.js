@@ -110,6 +110,14 @@ function stoppedOnTheWay({ leg, positions }) {
   return unknown("There are too few position reports to tell", newest);
 }
 
+// A single report is enough: a late leg whose goods are in port was not lost on the way
+function waitingAtAnEnd({ leg, positions: [newest] }) {
+  if (!newest) return unknown("The carrier has not reported a position lately");
+  if (!hasBothEnds(leg)) return unknown("The leg has no coordinates", newest);
+  const end = endOfLegAt(leg, newest.observedFor);
+  return end ? yes(`At the ${end.which}`, newest) : no("On the way between the two ends", newest);
+}
+
 function behindSchedule(situation) {
   const { problem, report, share, elapsed, planned, behind, limit } = progressOf(situation);
   if (problem) return unknown(problem, ...(report ? [report] : []));
@@ -149,17 +157,20 @@ const claim = (words) => ({ reports }) => {
 
 const ALL = ["road", "sea", "air"];
 
+// `look` says which moments besides the delay itself count for its cause. See around.js
+
 module.exports = [
-  { name: "bad_weather", question: "Was the weather bad enough to cause a delay?", modes: ALL, read: badWeather },
-  { name: "rough_sea", question: "Was the sea too rough?", modes: ["sea"], read: roughSea },
+  { name: "bad_weather", question: "Was the weather bad enough to cause a delay?", modes: ALL, look: "before", read: badWeather },
+  { name: "rough_sea", question: "Was the sea too rough?", modes: ["sea"], look: "before", read: roughSea },
   { name: "holiday", question: "Is it a public holiday where the goods are waiting?", modes: ALL, read: holiday },
-  { name: "stopped_on_the_way", question: "Did the vehicle or ship stop on the way?", modes: ["road", "sea"], read: stoppedOnTheWay },
+  { name: "stopped_on_the_way", question: "Did the vehicle or ship stop on the way?", modes: ["road", "sea"], look: "after", read: stoppedOnTheWay },
+  { name: "waiting_at_an_end", question: "Are the goods at the start or end of the leg?", modes: ALL, look: "fill", read: waitingAtAnEnd },
   { name: "behind_schedule", question: "Is it behind its timetable?", modes: ALL, read: behindSchedule },
   { name: "schedule_too_short", question: "Was the timetable too tight from the start?", modes: ["road"], read: scheduleTooShort },
-  { name: "fault_reported", question: "Did the carrier report a fault?", modes: ALL, read: incident("vehicle_fault", "fault") },
-  { name: "traffic_reported", question: "Did the carrier report a traffic incident?", modes: ["road"], read: incident("traffic_incident", "traffic incident") },
-  { name: "claims_weather", question: "Does the carrier blame the weather?", modes: ALL, read: claim(["weather", "storm", "monsoon", "fog", "snow"]) },
-  { name: "claims_breakdown", question: "Does the carrier blame a breakdown?", modes: ALL, read: claim(["breakdown", "mechanical", "engine", "fault"]) },
-  { name: "claims_customs", question: "Does the carrier blame customs?", modes: ALL, read: claim(["customs"]) },
-  { name: "claims_congestion", question: "Does the carrier blame congestion?", modes: ALL, read: claim(["congestion", "traffic"]) },
+  { name: "fault_reported", question: "Did the carrier report a fault?", modes: ALL, look: "after", read: incident("vehicle_fault", "fault") },
+  { name: "traffic_reported", question: "Did the carrier report a traffic incident?", modes: ["road"], look: "after", read: incident("traffic_incident", "traffic incident") },
+  { name: "claims_weather", question: "Does the carrier blame the weather?", modes: ALL, look: "last", read: claim(["weather", "storm", "monsoon", "fog", "snow"]) },
+  { name: "claims_breakdown", question: "Does the carrier blame a breakdown?", modes: ALL, look: "last", read: claim(["breakdown", "mechanical", "engine", "fault"]) },
+  { name: "claims_customs", question: "Does the carrier blame customs?", modes: ALL, look: "last", read: claim(["customs"]) },
+  { name: "claims_congestion", question: "Does the carrier blame congestion?", modes: ALL, look: "last", read: claim(["congestion", "traffic"]) },
 ];

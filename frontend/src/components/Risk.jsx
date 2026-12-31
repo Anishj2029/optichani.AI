@@ -50,4 +50,4 @@ export function RiskDetails({ risk }) {
 }
 
 // What a factor could add at most, given the factors that are missing
-const fullPoints = (factor, risk) => (100 * factor.weight) / (risk.weight_known || 100);
+const fullPoints = (factor, risk) => (risk.level ? (100 * factor.weight) / risk.weight_known : factor.weight);

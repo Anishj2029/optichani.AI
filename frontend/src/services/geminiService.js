@@ -1,6 +1,6 @@
 import { api } from "./api";
 
-export const runBlameTrace = ({ shipment, leg, vendors }) =>
-  api(`/api/analyze/shipments/${shipment.id}/analyze`, { method: "POST", body: { shipment, leg, vendors } });
+export const runBlameTrace = (shipmentId, legId) =>
+  api(`/api/analyze/shipments/${shipmentId}/analyze`, { method: "POST", body: { leg_id: legId } });
 
-export const runVendorAnalysis = (vendors) => api("/api/analyze/vendors", { method: "POST", body: { vendors } });
+export const runVendorAnalysis = () => api("/api/analyze/vendors", { method: "POST" });

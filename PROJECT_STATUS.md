@@ -27,6 +27,9 @@ turned into yes, no or unknown signals, and a simulator sends positions and stat
 
 **Update, Phase 5.** Delays are found from movement, and each shipment has a risk score with the factors behind it.
 
+**Update, Phase 6.** The root cause engine works out why a leg is late from the evidence, with Bayes' theorem. The
+AI analysis now reads its data from the database instead of trusting the browser.
+
 The rest of this page describes the code as it was on the audit date.
 
 This replaces the findings in `audit/`, which describe an earlier version of the code. For

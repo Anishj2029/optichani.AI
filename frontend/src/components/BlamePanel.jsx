@@ -42,11 +42,7 @@ export default function BlamePanel({ shipment, leg, onClose }) {
 
   const analyze = async () => {
     try {
-      const data = await runBlameTrace({
-        shipment,
-        leg,
-        vendors: state.vendors,
-      });
+      const data = await runBlameTrace(shipment.id, leg.leg_id);
 
       setResult(data);
       setStatus("done");

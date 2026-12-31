@@ -1,8 +1,8 @@
 // The only file the rest of the app may import. It connects the layers, which do not know
 // about each other:
 //
-//   sources  ->  gateway  ->  evidence store  ->  signals  ->  risk engine  ->  results
-//                 what happens is written to the log              (Phase 6 adds the root cause engine)
+//   sources  ->  gateway  ->  evidence store  ->  signals  ->  both engines  ->  results
+//                 what happens is written to the log
 const Shipment = require("../models/Shipment");
 const ShipmentEvent = require("../models/ShipmentEvent");
 const Vendor = require("../models/Vendor");
@@ -11,12 +11,14 @@ const {
   countWaiting, createEvidenceStore, forgetEvidence, lastReportTime, readEvidence, readLegEvidence,
 } = require("./evidence/evidenceStore");
 const { assessShipment } = require("./engines/risk");
+const { findCause } = require("./engines/rootCause");
 const { createGateway } = require("./gateway/gateway");
 const eventLog = require("./log/eventLog");
-const { forgetAssessments, readAssessments, saveAssessment } = require("./results/assessmentStore");
-const { applyToShipment } = require("./results/shipmentStatus");
+const assessments = require("./results/assessments");
+const rootCauses = require("./results/rootCauses");
+const { applyToShipment, noteCause, noteLateArrivals } = require("./results/shipmentStatus");
 const { distanceKm, hasBothEnds, pointBetween } = require("./shared/position");
-const { readProgress, readSignals } = require("./signals");
+const { WINDOW_HOURS, readProgress, readSignals, readSignalsAround } = require("./signals");
 const nagerHolidays = require("./sources/nagerHolidays");
 const officialHolidays = require("./sources/officialHolidays");
 const openMeteoMarine = require("./sources/openMeteoMarine");
@@ -76,10 +78,46 @@ function createPipeline({ inOrder, isReady = () => true, onChange = () => {}, so
     await ShipmentEvent.updateOne({ _id: event._id }, { $set: { inPipeline: true } });
   }
 
-  async function assess(shipmentId) {
-    const shipment = await Shipment.findOne({ shipmentId }).lean();
-    if (!shipment || ["delivered", "cancelled"].includes(shipment.status)) return;
+  const readShipment = (shipmentId) => Shipment.findOne({ shipmentId }).lean();
 
+  // Works out everything there is to say about a shipment. Its causes are looked at again even after
+  // delivery, because a missing fact can arrive days later.
+  async function assess(shipmentId) {
+    const shipment = await readShipment(shipmentId);
+    if (!shipment || shipment.status === "cancelled") return;
+
+    const lateArrivals = await noteLateArrivals(shipment);
+    for (const { type, message, legId } of lateArrivals) await log(type, message, { shipmentId, legId });
+    const isScored = shipment.status !== "delivered" && (await scoreRisk(shipment));
+    const isExplained = await explainDelays(await readShipment(shipmentId));
+    if (lateArrivals.length || isScored || isExplained) onChange(await readShipment(shipmentId));
+  }
+
+  // Returns whether any late leg has a new answer
+  async function explainDelays(shipment) {
+    const { shipmentId } = shipment;
+    let isNew = false;
+    for (const leg of shipment.legs.filter((l) => l.delayHours > 0)) {
+      const { legId } = leg;
+      // Delays saved before Phase 6 have no moment of their own
+      const delayedAt = leg.delayedAt ?? (await lastReportTime({ shipmentId, legId }));
+      if (!delayedAt) continue;
+      const evidence = await readLegEvidence({ shipmentId, legId, time: delayedAt, before: 2 * WINDOW_HOURS, after: WINDOW_HOURS });
+      const answer = findCause({ leg, signals: readSignalsAround({ leg, delayedAt, evidence }) });
+      if (!answer) continue;
+      const result = await rootCauses.save({ shipmentId, legId }, { ...answer, delayedAt }, new Date());
+      if (result) await log("cause.found", describeCause(result), { shipmentId, legId }, { version: result.saved.version });
+      if (result || !leg.cause) {
+        await noteCause(shipment, legId, result?.saved ?? (await rootCauses.read({ shipmentId, legId, limit: 1 }))[0]);
+        isNew = true;
+      }
+    }
+    return isNew;
+  }
+
+  // Returns whether the score or a status changed
+  async function scoreRisk(shipment) {
+    const { shipmentId } = shipment;
     const now = new Date();
     const signals = {};
     const progress = {};
@@ -93,12 +131,12 @@ function createPipeline({ inOrder, isReady = () => true, onChange = () => {}, so
     );
 
     const assessment = assessShipment({ legs: shipment.legs, progress, signals, vendors, now });
-    if (!assessment) return;
-    const result = await saveAssessment(shipmentId, assessment, now);
-    const { changes, changed } = await applyToShipment(shipment, assessment, result?.saved);
+    if (!assessment) return false;
+    const result = await assessments.save({ shipmentId }, assessment, now);
+    const { changes, changed } = await applyToShipment(shipment, assessment, progress, result?.saved);
     for (const { type, message, legId } of changes) await log(type, message, { shipmentId, legId });
     if (result) await log("risk.scored", describeScore(shipmentId, result), { shipmentId, legId: assessment.legId }, { version: result.saved.version });
-    if (changed) onChange(await Shipment.findOne({ shipmentId }).lean());
+    return changed;
   }
 
   // Scores every shipment that something was learned about, and now and then all of them
@@ -176,6 +214,11 @@ const describeScore = (shipmentId, { saved, before }) => {
   return `Risk of ${shipmentId}: ${inWords(saved)}${before ? `, before: ${inWords(before)}` : ""}`;
 };
 
+const describeCause = ({ saved, before }) => {
+  const inWords = (r) => (r.name ? `${r.causes[0].label.toLowerCase()}, ${Math.round(r.probability * 100)}%` : "not enough evidence");
+  return `Cause of the delay of ${saved.legId}: ${inWords(saved)}${before ? ` (before: ${inWords(before)})` : ""}`;
+};
+
 // The evidence about a leg around `time`, by default the moment of the carrier's last report
 async function knownAbout(shipmentId, leg, time) {
   const moment = time ?? (await lastReportTime({ shipmentId, legId: leg.legId })) ?? new Date();
@@ -195,7 +238,8 @@ async function signalsFor({ shipmentId, legId, time }) {
 
 async function forgetShipments(shipmentIds) {
   await forgetEvidence(shipmentIds);
-  await forgetAssessments(shipmentIds);
+  await assessments.forget(shipmentIds);
+  await rootCauses.forget(shipmentIds);
 }
 
 module.exports = {
@@ -205,7 +249,8 @@ module.exports = {
   hasBothEnds,
   pointBetween,
   forgetShipments,
-  readAssessments,
+  readAssessments: assessments.read,
+  readCauses: rootCauses.read,
   readEvidence,
   readLog: eventLog.read,
   logEntry: eventLog.append,

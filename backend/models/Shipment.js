@@ -26,9 +26,12 @@ const legSchema = new mongoose.Schema({
   statusFrom: { type: String, enum: ["carrier", "movement"] },
   // Set by the latest delay on this leg
   delayHours: { type: Number },
+  delayedAt: { type: Date }, // the moment whose circumstances explain the delay
   reason: { type: String },
   delayMessage: { type: String },
   severity: { type: String },
+  // The newest answer of the root cause engine, in short
+  cause: { type: mongoose.Schema.Types.Mixed },
   notes: { type: String }
 });
 

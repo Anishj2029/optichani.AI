@@ -10,6 +10,7 @@ const Shipment = require("../models/Shipment");
 const { inOrder } = require("../services/eventService");
 const { buildSampleData, restoreSampleData } = require("../services/sampleData");
 const { planJourney } = require("../services/simulatedJourney");
+const { scriptedEvents } = require("../webhook-events");
 
 const HOUR = 60 * 60 * 1000;
 const now = new Date("2027-01-10T12:00:00Z");
@@ -190,6 +191,8 @@ describe("the score", () => {
   test("with too little known there is no score, not a low one", () => {
     const a = assess({ signals: [], progress: null });
     assert.deepEqual([a.score, a.level, a.weightKnown], [null, null, 30]);
+    // what is known is shown as it is, not blown up to 100
+    assert.equal(points(assess({ signals: [], progress: null, legs: [leg({ vendorId: "V-2" })] })).carrier, 20);
   });
 
   test("a carrier without history is unknown, not perfect", () => {
@@ -221,6 +224,19 @@ describe("the score", () => {
     assert.equal(status(["completed", 1], ["pending", 0], ["pending", 0]), "L2");
     assert.equal(status(["pending", 0], ["on_track", 1]), "L2");
     assert.equal(status(["completed", 1]), undefined);
+  });
+
+  test("a delay on a later leg counts, not the leg that is still fine", () => {
+    const legs = sample("SH-003");
+    const late = (i, hours) => Object.assign(legs[i], { status: "delayed", delayHours: hours, statusFrom: "carrier" });
+    const judged = () => assessShipment({ legs, vendors: VENDORS, now });
+    assert.equal(judged().legId, "SH-003-L1"); // under way
+    late(1, 14);
+    assert.equal(judged().legId, "SH-003-L2");
+    late(2, 30);
+    assert.equal(judged().legId, "SH-003-L3");
+    late(1, 40);
+    assert.equal(judged().legId, "SH-003-L2"); // the worst one
   });
 
   test("the same input gives the same answer, and is not changed", () => {
@@ -330,6 +346,14 @@ describe("from movement to a status", () => {
     await send({ shipment_id: "SH-004", leg_id: "SH-004-L1", leg_status: "arrived" });
     await pipeline.run();
     assert.equal((await shipment("SH-004")).status, "on_track");
+  });
+
+  test("each delay of the standard demo gets a score of medium or high", async () => {
+    for (const { event } of scriptedEvents) await send(event);
+    for (let i = 0; i < 2; i++) await pipeline.run();
+    const scored = await Shipment.find({ status: "delayed" }).lean();
+    assert.equal(scored.length, 4);
+    for (const { shipmentId, risk } of scored) assert.ok(["medium", "high"].includes(risk.level), `${shipmentId}: ${risk.score}`);
   });
 
   test("a delivered shipment is left alone", async () => {
