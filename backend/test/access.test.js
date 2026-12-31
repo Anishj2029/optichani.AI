@@ -53,7 +53,7 @@ describe("every route", () => {
     for (const route of ["GET /api/shipments", "GET /events", "POST /webhook", "POST /reset", "POST /api/analyze/vendors"]) {
       assert.ok(closed.includes(route), route);
     }
-    assert.equal(closed.length, 11, closed.join("\n"));
+    assert.equal(closed.length, 14, closed.join("\n"));
   });
 
   for (const route of closed) {

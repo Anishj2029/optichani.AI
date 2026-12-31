@@ -5,7 +5,8 @@ const { connectDB, isDbReady } = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
 const { scriptedEvents } = require("./webhook-events");
 const dataRoutes = require("./routes/dataRoutes");
-const { ingestEvent, resetSampleData } = require("./services/eventService");
+const { inOrder, ingestEvent, resetSampleData } = require("./services/eventService");
+const { createPipeline } = require("./pipeline");
 const { checkSecrets } = require("./config/secrets");
 const { redeemTicket } = require("./services/streamTickets");
 const { requireDb } = require("./middleware/requireDb");
@@ -17,6 +18,11 @@ const { errorHandler } = require("./middleware/errorHandler");
 dotenv.config();
 
 const app = express();
+
+// Collects evidence about every carrier event, in the background
+const pipeline = createPipeline({ inOrder, isReady: isDbReady });
+app.locals.pipeline = pipeline;
+
 const PORT = process.env.PORT || 3001;
 
 // A feed is closed after this long. The dashboard reconnects with a new ticket, which only an
@@ -104,7 +110,10 @@ async function receiveEvent(req, res, next) {
     }
 
     const { eventId, validation, message } = await ingestEvent(rawEvent, { source: "webhook", provider: "webhook" });
-    if (message) broadcast(message);
+    if (message) {
+      broadcast(message);
+      pipeline.wake();
+    }
     res.json({ status: message ? "ok" : "duplicate", eventId, validation });
   } catch (error) {
     if (error.status >= 400 && error.status < 500) {
@@ -155,8 +164,10 @@ function startDemoScript() {
       console.log(`[demo] Firing event at t=${delay_ms / 1000}s`);
       try {
         const { message } = await ingestEvent(event, { source: "scripted", provider: "simulator" });
-        if (message) broadcast(message);
-        else console.log(`[demo] ${event.eventId} is already recorded`);
+        if (message) {
+          broadcast(message);
+          pipeline.wake();
+        } else console.log(`[demo] ${event.eventId} is already recorded`);
       } catch (err) {
         console.error("[demo] Failed to record scripted event:", err.message);
       }
@@ -171,7 +182,7 @@ app.use(errorHandler);
 // Tests import `app` without opening the port or connecting to the database.
 if (require.main === module) {
   checkSecrets();
-  connectDB();
+  connectDB().then(() => pipeline.start());
   app.listen(PORT, () => {
     console.log(`\n✓ BlameChain backend running on port ${PORT}`);
     console.log(`  SSE stream:   GET  /events`);

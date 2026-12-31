@@ -10,7 +10,8 @@
     "seed": "node seed.js",
     "setup": "node scripts/setup.js",
     "set-role": "node scripts/set-role.js",
-    "send-delay": "node scripts/send-delay.js"
+    "send-delay": "node scripts/send-delay.js",
+    "pipeline": "node scripts/pipeline.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
