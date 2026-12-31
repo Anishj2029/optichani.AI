@@ -1,10 +1,8 @@
 const { positionAt } = require("../shared/position");
+const { hoursBetween } = require("../shared/time");
 const { FACT_WITHIN_HOURS, REPORT_WITHIN_HOURS } = require("./limits");
 
-const HOUR = 60 * 60 * 1000;
 const BEST_FIRST = ["ok", "waiting", "unavailable"];
-
-const hoursBetween = (a, b) => (new Date(b) - new Date(a)) / HOUR;
 
 // Puts together what is known about a leg at one moment. Reports from after that moment are left out.
 function situationOf({ leg, time, evidence }) {
@@ -37,4 +35,4 @@ function situationOf({ leg, time, evidence }) {
   };
 }
 
-module.exports = { hoursBetween, situationOf };
+module.exports = { situationOf };

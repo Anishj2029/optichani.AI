@@ -138,6 +138,46 @@ test("a shipment whose last leg arrives is shown as delivered", async () => {
   expect(screen.getByText("Delivered")).toBeTruthy();
 });
 
+const RISK = {
+  version: 2, leg_id: "SH-005-L1", score: 45, level: "medium", weight_known: 80, delivery_delay_hours: 3.5,
+  factors: [
+    { name: "eta", label: "Expected delay", weight: 40, points: 45, why: "2 hours late, judging by its movement" },
+    { name: "weather", label: "Weather and sea", weight: 20, points: null, why: "Waiting for open-meteo" },
+  ],
+};
+
+test("a new risk score shows on the card without a reload, with the factors behind it", async () => {
+  await openDashboard();
+  expect(screen.getAllByText("No score").length).toBeGreaterThan(0);
+  await send({ type: "risk", shipment: { ...shipment("on_track"), risk: RISK } });
+  expect(screen.getByText("45")).toBeTruthy();
+  expect(screen.getByText("Medium risk")).toBeTruthy();
+
+  fireEvent.click(screen.getByText("Industrial Machinery"));
+  expect(screen.getByText("2 hours late, judging by its movement")).toBeTruthy();
+  expect(screen.getByText("+45")).toBeTruthy();
+  expect(screen.getByText("?")).toBeTruthy();
+  expect(screen.getByText(/Delivery is expected 3.5 hours late/)).toBeTruthy();
+});
+
+test("a delay found from movement says so, and is not listed as a carrier's message", async () => {
+  await openDashboard();
+  await send({
+    type: "risk",
+    shipment: shipment("delayed", { status_from: "movement", delay_hours: 1.5, delay_message: "Found from its movement: about 1.5 hours late." }),
+  });
+  expect(screen.getByText("Found by OptiChain")).toBeTruthy();
+  expect(screen.queryByText("Reason not given")).toBeNull();
+  expect(screen.queryByText("+1.5h")).toBeNull();
+});
+
+test("too little known: no number, and an explanation", async () => {
+  await openDashboard();
+  await send({ type: "risk", shipment: { ...shipment("on_track"), risk: { ...RISK, score: null, level: null, weight_known: 20 } } });
+  fireEvent.click(screen.getByText("Industrial Machinery"));
+  expect(screen.getByText(/Too little is known for a score yet/)).toBeTruthy();
+});
+
 test("reconnecting uses a new ticket and picks up a delay that was missed", async () => {
   vi.useFakeTimers();
   try {

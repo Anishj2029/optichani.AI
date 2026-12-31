@@ -52,8 +52,9 @@ Each layer is a folder in `backend/pipeline/`. It reads only what the layer abov
 | Gateway | `gateway/` | A request for a fact | An answer, or the reason there is none | Know what the fact means |
 | Evidence store | `evidence/` | Raw answers and carrier events | Evidence records | Call a source directly |
 | Signals | `signals/` | Evidence for one leg and time | Yes, no or unknown for each signal | Guess when evidence is missing |
-| Delay and risk engine | `engines/risk/` | Signals and the leg's schedule | Delay, and a score with its factors | Touch the database or network |
+| Delay and risk engine | `engines/risk/` | Signals, progress and the timetable | Delay, and a score with its factors | Touch the database or network |
 | Root cause engine | `engines/rootCause/` | Signals and the probability tables | Probability of each cause | Touch the database or network |
+| Results | `results/` | The answer of an engine | A saved version, and the status of each leg | Change what a carrier reported |
 | Event log | `log/` | What every layer did | An ordered history | Change or delete an entry |
 
 Two small folders sit beside them: `shared/` has the error types, distances and the web request helper, and `control/` the
@@ -196,24 +197,36 @@ signals.
 
 ## Phase 5: delay and risk engine
 
-- [ ] Detect delays by comparing expected progress and ETA with the promised ETA
-- [ ] Pass a delay on to later legs, allowing for slack between them
-- [ ] Calculate a 0 to 100 risk score before a delay happens, as a pure function that returns its factors
-- [ ] Store each score with its inputs, and score again when a signal changes or a gap is filled
-- [ ] Show the score and its factors on the shipment card
-- [ ] Unit-test boundaries, missing data and repeatability
+- [x] Detect delays by comparing expected progress and ETA with the promised ETA
+- [x] Pass a delay on to later legs, allowing for slack between them
+- [x] Calculate a 0 to 100 risk score before a delay happens, as a pure function that returns its factors
+- [x] Store each score with its inputs, and score again when a signal changes or a gap is filled
+- [x] Show the score and its factors on the shipment card
+- [x] Unit-test boundaries, missing data and repeatability
 
-Proposed starting weights, to be tuned against test scenarios:
+How a delay is found: the part of the leg still to go is expected to take as long as planned, or as long as an
+empty road needs if that is more. If the arrival is then late by an hour and by a tenth of the planned time, the
+leg is delayed.
+
+- A delay passes to the next leg after taking off the slack: the time between the two promised arrivals, less
+  the handover and the journey.
+- A leg past its promised arrival without news is "at risk", not "delayed", because the arrival may only be
+  unreported.
+- What a carrier reported is never changed. What the engine found is taken back if the goods catch up.
+
+Starting weights, to be checked in Phase 8:
 
 | Factor | Weight |
 | --- | --- |
-| ETA deviation | 40 |
-| Weather and sea state on the route | 20 |
+| Expected delay. A leg that is delayed gives at least 30 | 40 |
+| Weather and sea state | 20 |
 | Carrier history | 20 |
-| Traffic or route deviation | 10 |
+| Stops, faults and traffic | 10 |
 | Later legs affected | 10 |
 
-When a signal is missing, scale up the other weights and report which signal was unavailable.
+A missing factor is left out and named, and the others count for more. With less than 50 of the 100 points
+known there is no score. A new version is saved when the score, a factor or an expected delay changes. All
+numbers are in `engines/risk/settings.js`.
 
 **Done when** a shipment turns "delayed" from simulated movement alone, with no scripted delay message.
 

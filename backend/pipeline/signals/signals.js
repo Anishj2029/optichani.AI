@@ -1,8 +1,9 @@
 // Each signal answers one question about a leg at one moment: yes, no or unknown.
 // "Unknown" is never treated as "no". When in doubt, a signal says unknown and why.
-const { distanceKm, endOfLegAt, hasBothEnds, shareDone } = require("../shared/position");
+const { distanceKm, endOfLegAt, hasBothEnds } = require("../shared/position");
 const { dateAt } = require("../shared/questions");
-const { hoursBetween } = require("./situation");
+const { hoursBetween } = require("../shared/time");
+const { plannedHours, progressOf } = require("./progress");
 const limits = require("./limits");
 
 const yes = (why, ...evidence) => ({ state: "yes", why, evidence });
@@ -102,30 +103,20 @@ function stoppedOnTheWay({ leg, positions }) {
     since = report;
   }
   const stood = hoursBetween(since.observedFor.time, newest.observedFor.time);
-  if (stood >= limits.STOPPED_HOURS) return yes(`In the same place for ${round(stood)} hours (limit ${limits.STOPPED_HOURS})`, newest, since);
+  if (stood >= limits.STOPPED_HOURS) return yes(`In the same place for at least ${round(stood)} hours (limit ${limits.STOPPED_HOURS})`, newest, since);
   if (elsewhere && hoursBetween(elsewhere.observedFor.time, newest.observedFor.time) < limits.STOPPED_HOURS) {
     return no(`Moved ${Math.round(distanceKm(elsewhere.observedFor, newest.observedFor))} km between the last reports`, newest, elsewhere);
   }
   return unknown("There are too few position reports to tell", newest);
 }
 
-const plannedHours = (leg) => (leg.departedAt && leg.promisedETA ? hoursBetween(leg.departedAt, leg.promisedETA) : null);
-
-function behindSchedule({ leg, positions: [newest] }) {
-  const planned = plannedHours(leg);
-  if (planned === null) return unknown("The leg has not departed, or has no promised arrival");
-  if (planned <= 0) return unknown("The promised arrival is before the departure");
-  if (!newest || !hasBothEnds(leg)) return unknown("The carrier has not reported a position lately");
-  const elapsed = hoursBetween(leg.departedAt, newest.observedFor.time);
-  if (elapsed < 0) return unknown("The last position is from before the departure", newest);
-
-  const share = shareDone(leg, newest.observedFor);
-  const behind = elapsed - share * planned;
-  const limit = Math.max(limits.BEHIND_HOURS, limits.BEHIND_SHARE * planned);
+function behindSchedule(situation) {
+  const { problem, report, share, elapsed, planned, behind, limit } = progressOf(situation);
+  if (problem) return unknown(problem, ...(report ? [report] : []));
   const progress = `${Math.round(share * 100)}% of the way after ${round(elapsed)} of ${round(planned)} hours`;
   return behind >= limit
-    ? yes(`${progress}: ${round(behind)} hours behind (limit ${round(limit)})`, newest)
-    : no(progress, newest);
+    ? yes(`${progress}: ${round(behind)} hours behind (limit ${round(limit)})`, report)
+    : no(progress, report);
 }
 
 function scheduleTooShort({ leg, facts }) {

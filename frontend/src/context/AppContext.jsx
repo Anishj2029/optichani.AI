@@ -27,6 +27,10 @@ function reducer(state, action) {
       };
     }
 
+    // A new risk score or status, worked out by the server
+    case "SHIPMENT":
+      return { ...state, shipments: state.shipments.map((s) => (s.id === action.payload.id ? action.payload : s)) };
+
     case "SET_BLAME": {
       const { vendor_fault, vendor_id } = action.payload;
       return {
@@ -142,6 +146,9 @@ export function AppProvider({ children }) {
           reload();
         } else if (msg.event && msg.shipment) {
           dispatch({ type: "EVENT", payload: msg });
+          if (loading.current) reload();
+        } else if (msg.type === "risk") {
+          dispatch({ type: "SHIPMENT", payload: msg.shipment });
           if (loading.current) reload();
         }
       };

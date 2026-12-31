@@ -148,6 +148,9 @@ describe("movement", () => {
     assert.equal(behind(SEA, 0.39), "yes");
     assert.equal(behind(SEA, 0.9), "no");
   });
+  test("behind schedule: waiting at the destination counts as having got there", () => {
+    assert.equal(behind({ ...ROAD, departedAt: hoursAgo(10), promisedETA: time }, 0.85), "no");
+  });
   test("behind schedule: also counts the time after the promised arrival", () => {
     assert.equal(behind({ ...ROAD, departedAt: hoursAgo(6), promisedETA: hoursAgo(2) }, 0.7), "yes");
   });

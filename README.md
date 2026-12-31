@@ -88,23 +88,40 @@ Every `VITE_` value ends up in the browser, so never put a secret in one.
 
 For every carrier event, the backend collects evidence in the background: what the carrier said, the weather
 in the hours before, waves for ships, the normal driving time for trucks, and public holidays where goods are
-waiting. It turns that into signals: questions answered with yes, no or unknown. The next phases add the
-engines that work out risk and cause. Nothing of this is on the dashboard yet, so look at it from `backend/`:
+waiting. It turns that into signals: questions answered with yes, no or unknown. From those it finds delays
+and scores the risk of each shipment, which the dashboard shows. The next phase adds the engine that works out
+the cause. To see each step, run this in `backend/`:
 
 ```bash
 npm run simulate -- SH-004-L2 stopped # a ship that has not moved for 6 hours
 npm run pipeline -- signals SH-004    # what that means: yes, no or unknown, and why
+npm run pipeline -- risk SH-004       # the score, what it is made of, and how it developed
 npm run pipeline -- evidence          # what is known, waiting or unavailable
 npm run pipeline -- log               # everything that happened, in order
 npm run pipeline -- log SH-003        # the same for one shipment
 ```
 
 The simulator sends positions and statuses through the signed webhook. Name a leg, a shipment or `all`, and
-`moving` (the default), `stopped` or `arrived`. Each leg can be played once. `npm run seed` or **Reset Demo**
+`moving` (the default), `stopped` or `arrived`. After `stopped` you can give the hours it stood still. Each leg can be played once. `npm run seed` or **Reset Demo**
 clears the journeys.
 
 If you set up the project before Phase 4, run `npm run seed` once. Legs need the country and time zone that
 were added to the sample data.
+
+### Delays and risk
+
+To see a delay that no carrier reported, open the dashboard and run:
+
+```bash
+npm run simulate -- SH-003-L1 stopped
+```
+
+The truck stands still, falls behind its timetable, and the shipment turns "delayed". A delay reported by a
+carrier always stays as reported. One found by OptiChain is taken back if the goods catch up.
+
+The score goes from 0 to 100: medium from 30, high from 60. Open a shipment to see what it is made of. When a
+factor is unknown, the others count for more. When less than half is known, there is no score. The weights and
+limits are in `backend/pipeline/engines/risk/settings.js`.
 
 ### Without internet
 
@@ -161,6 +178,7 @@ Roles are changed only with `npm run set-role`, by someone with access to the se
 | `GET /api/events` | Signed in | Events, newest first. Filters: `shipment_id`, `kind=delay`, `limit` (1 to 200, default 50) |
 | `GET /api/evidence` | Signed in | Evidence, newest first. Filters: `shipment_id`, `leg_id`, `status`, `limit` |
 | `GET /api/signals` | Signed in | The signals of one leg. Needs `shipment_id` and `leg_id`. `time` picks a moment other than the last report |
+| `GET /api/risk` | Signed in | Every version of the risk scores, newest first. Filters: `shipment_id`, `limit`. The newest also comes with each shipment |
 | `GET /api/pipeline/log` | Signed in | What the pipeline did, newest first. Filters: `shipment_id`, `limit` |
 | `GET /api/pipeline/sources` | Signed in | Whether each source is working or blocked, and how many facts wait for it |
 | `POST /api/analyze/...` | Signed in | AI analysis |

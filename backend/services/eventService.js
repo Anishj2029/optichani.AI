@@ -63,12 +63,14 @@ function applyDelay(event) {
       $set: {
         status: "delayed",
         "legs.$[late].status": "delayed",
+        "legs.$[late].statusFrom": "carrier",
         "legs.$[late].delayHours": event.delayHours,
         // null clears what an earlier delay left behind
         "legs.$[late].reason": event.reason ?? null,
         "legs.$[late].delayMessage": event.message ?? null,
         "legs.$[late].severity": event.severity ?? null,
         "legs.$[next].status": "at_risk",
+        "legs.$[next].statusFrom": "carrier",
       },
     },
     {

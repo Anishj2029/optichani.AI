@@ -1,5 +1,31 @@
 // Database documents use camelCase; the API and the dashboard use snake_case.
 
+const toApiRisk = (r) => ({
+  shipment_id: r.shipmentId,
+  version: r.version,
+  at: r.at,
+  leg_id: r.legId,
+  score: r.score, // 0 to 100, or null when too little is known
+  level: r.level, // low | medium | high
+  weight_known: r.weightKnown,
+  factors: r.factors.map((f) => ({
+    name: f.name,
+    label: f.label,
+    weight: f.weight,
+    points: f.points, // null when missing
+    why: f.why,
+    evidence_ids: f.evidenceIds,
+  })),
+  arrivals: r.arrivals.map((l) => ({
+    leg_id: l.legId,
+    delay_hours: l.delayHours,
+    basis: l.basis, // arrival | carrier | movement | earlier_leg | overdue
+    is_delayed: l.isDelayed,
+    is_at_risk: l.isAtRisk,
+  })),
+  delivery_delay_hours: r.deliveryDelayHours,
+});
+
 const toApiShipment = (s) => ({
   id: s.shipmentId,
   title: s.title,
@@ -8,6 +34,7 @@ const toApiShipment = (s) => ({
   customer: s.customer,
   total_value: s.totalValue,
   status: s.status,
+  risk: s.risk ? toApiRisk(s.risk) : null,
   legs: s.legs.map((l) => ({
     leg_id: l.legId,
     sequence: l.sequence,
@@ -20,6 +47,7 @@ const toApiShipment = (s) => ({
     actual_eta: l.actualETA,
     departed_at: l.departedAt,
     status: l.status,
+    status_from: l.statusFrom, // carrier | movement
     delay_hours: l.delayHours,
     reason: l.reason,
     delay_message: l.delayMessage,
@@ -131,4 +159,4 @@ const toApiSource = (s) => ({
   waiting: s.waiting, // facts still to be fetched
 });
 
-module.exports = { toApiShipment, toApiVendor, toApiEvent, toApiEvidence, toApiSignals, toApiLogEntry, toApiSource };
+module.exports = { toApiRisk, toApiShipment, toApiVendor, toApiEvent, toApiEvidence, toApiSignals, toApiLogEntry, toApiSource };

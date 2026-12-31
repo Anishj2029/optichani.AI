@@ -25,6 +25,8 @@ collects evidence but does not judge it yet.
 **Update, Phase 4.** Four more sources are connected: waves, road routes and two for public holidays. Evidence is
 turned into yes, no or unknown signals, and a simulator sends positions and statuses.
 
+**Update, Phase 5.** Delays are found from movement, and each shipment has a risk score with the factors behind it.
+
 The rest of this page describes the code as it was on the audit date.
 
 This replaces the findings in `audit/`, which describe an earlier version of the code. For

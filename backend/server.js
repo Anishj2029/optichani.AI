@@ -7,6 +7,7 @@ const { scriptedEvents } = require("./webhook-events");
 const dataRoutes = require("./routes/dataRoutes");
 const { inOrder, ingestEvent, resetSampleData } = require("./services/eventService");
 const { createPipeline } = require("./pipeline");
+const { toApiShipment } = require("./services/serializers");
 const { checkSecrets } = require("./config/secrets");
 const { redeemTicket } = require("./services/streamTickets");
 const { requireDb } = require("./middleware/requireDb");
@@ -19,8 +20,12 @@ dotenv.config();
 
 const app = express();
 
-// Collects evidence about every carrier event, in the background
-const pipeline = createPipeline({ inOrder, isReady: isDbReady });
+// Collects evidence about every carrier event and scores the risk, in the background
+const pipeline = createPipeline({
+  inOrder,
+  isReady: isDbReady,
+  onChange: (shipment) => broadcast({ type: "risk", shipment: toApiShipment(shipment) }),
+});
 app.locals.pipeline = pipeline;
 
 const PORT = process.env.PORT || 3001;
@@ -62,7 +67,7 @@ function broadcast(event) {
     try { res.write(payload); return true; }
     catch (_) { return false; } // drop dead connections
   });
-  console.log(`[broadcast] ${event.type} → ${event.event?.shipment_id || ""} (${clients.length} clients)`);
+  console.log(`[broadcast] ${event.type} → ${event.event?.shipment_id || event.shipment?.id || ""} (${clients.length} clients)`);
 }
 
 // --- SSE endpoint ---
