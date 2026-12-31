@@ -1,128 +1,74 @@
 import { useState } from "react";
 import { useApp } from "../context/AppContext";
+import { useApi } from "../services/useApi";
+import { count } from "../services/words";
 import VendorCard from "./VendorCard";
-import { runVendorAnalysis } from "../services/geminiService";
-import { ShieldCheck, AlertTriangle, Loader2, RefreshCw } from "lucide-react";
+import VendorRecords from "./VendorRecords";
+
+const PERIODS = [["30", "30 days"], ["90", "3 months"], ["180", "6 months"]];
+const MODES = [["", "All"], ["road", "Road"], ["sea", "Sea"], ["air", "Air"]];
+
+function Choice({ label, options, value, onChange }) {
+  return (
+    <div role="group" aria-label={label} className="flex rounded-lg border border-gray-800 overflow-hidden">
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          aria-pressed={value === key}
+          onClick={() => onChange(key)}
+          className={`px-3 py-1.5 text-sm transition-colors ${value === key ? "bg-blue-600 text-white" : "text-gray-400 hover:text-white"}`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const sum = (vendors, field) => vendors.reduce((total, v) => total + v[field], 0);
 
 export default function VendorScorecard() {
   const { state } = useApp();
-  const { vendors } = state;
+  const [days, setDays] = useState("180");
+  const [type, setType] = useState("");
+  const [opened, setOpened] = useState(null); // { title, vendorId, filter }
 
-  const [aiStatus, setAiStatus]   = useState("idle"); // idle | loading | done | error
-  const [aiResult, setAiResult]   = useState(null);
-  const [aiError, setAiError]     = useState("");
+  // The server counts the scores. They can only change when one of these does.
+  const version = state.shipments.flatMap((s) => s.legs.map((l) => [l.leg_id, l.status, l.delay_hours, l.cause?.name].join())).join(";");
+  const scope = { days, ...(type && { type }) };
+  const { data: vendors, error, isCurrent } = useApi(`/api/vendors?${new URLSearchParams(scope)}`, { version });
 
-  const avgOnTime      = vendors.length
-    ? `${Math.round(vendors.reduce((s, v) => s + v.on_time_rate, 0) / vendors.length)}%`
-    : "–";
-  const flagged        = vendors.filter((v) => v.on_time_rate < 60).length;
-  const totalIncidents = vendors.reduce((s, v) => s + v.incidents.length, 0);
-
-  const runAnalysis = async () => {
-    setAiStatus("loading");
-    setAiResult(null);
-    setAiError("");
-    try {
-      const result = await runVendorAnalysis();
-      setAiResult(result);
-      setAiStatus("done");
-    } catch (err) {
-      setAiError(err.message);
-      setAiStatus("error");
-    }
-  };
-
-  const getVendorInsight = (vendorId) =>
-    aiResult?.vendors?.find((v) => v.id === vendorId);
+  const legs = vendors && sum(vendors, "legs");
+  const late = vendors && sum(vendors, "late");
+  const samples = vendors && sum(vendors, "sample_legs");
 
   return (
     <div className="max-w-6xl mx-auto pb-12 text-white">
-      {/* ── Header ── */}
-      <div className="flex justify-between items-start mb-8 border-b border-gray-800 pb-6">
+      <div className="flex flex-wrap gap-4 justify-between items-end mb-8 border-b border-gray-800 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Vendor Scorecards</h1>
           <p className="text-gray-400 text-sm mt-1">
-            {vendors.length} vendors · live blame tracking
+            {vendors && `${count(vendors.length, "vendor")}, ${count(legs, "leg")}, ${late} late. `}
+            Click a number to see the deliveries behind it.
           </p>
+          {samples > 0 && <p className="text-gray-500 text-sm">{samples} of these legs are made-up sample records.</p>}
         </div>
-        <div className="flex gap-3 items-center">
-          <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-2 text-center">
-            <div className="text-xl font-bold text-emerald-400">{avgOnTime}</div>
-            <div className="text-[10px] uppercase tracking-wider text-emerald-500/80 font-semibold mt-0.5">Avg On-Time</div>
-          </div>
-          <div className={`${flagged > 0 ? "bg-rose-500/10 border-rose-500/30" : "bg-gray-900 border-gray-800"} border rounded-xl px-4 py-2 text-center transition-colors`}>
-            <div className={`text-xl font-bold ${flagged > 0 ? "text-rose-400" : "text-gray-400"}`}>{flagged}</div>
-            <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold mt-0.5">Red Flags</div>
-          </div>
-          <div className="bg-gray-900 border border-gray-800 rounded-xl px-4 py-2 text-center">
-            <div className="text-xl font-bold text-gray-200">{totalIncidents}</div>
-            <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold mt-0.5">Total Incidents</div>
-          </div>
-          <button
-            onClick={runAnalysis}
-            disabled={aiStatus === "loading"}
-            className={`flex items-center gap-2 px-5 py-3 ml-2 rounded-xl text-sm font-bold transition-all shadow-lg ${
-              aiStatus === "loading"
-                ? "bg-gray-800 text-gray-400 cursor-not-allowed border border-gray-700"
-                : "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-blue-500/20"
-            }`}
-          >
-            {aiStatus === "loading" ? (
-              <><Loader2 size={16} className="animate-spin" /> Analyzing...</>
-            ) : (
-              <><ShieldCheck size={16} /> {aiStatus === "done" ? "Re-analyze" : "AI Reliability Check"}</>
-            )}
-          </button>
+        <div className="flex gap-3">
+          <Choice label="Period" options={PERIODS} value={days} onChange={setDays} />
+          <Choice label="Transport" options={MODES} value={type} onChange={setType} />
         </div>
       </div>
 
-      {/* ── AI Fleet Health Banner ── */}
-      {aiStatus === "done" && aiResult && (
-        <div className="bg-gradient-to-r from-blue-900/30 to-indigo-900/20 border border-blue-500/20 rounded-2xl p-5 mb-8 flex items-center gap-6 shadow-xl shadow-blue-900/5">
-          <div className="flex-1">
-            <div className="text-xs font-bold text-blue-400 uppercase tracking-widest mb-1.5 flex items-center gap-2">
-              <ShieldCheck size={14} /> AI Fleet Assessment
-            </div>
-            <div className="text-sm text-gray-200 leading-relaxed font-medium">{aiResult.fleet_health}</div>
-          </div>
-          <div className="flex gap-4 border-l border-blue-500/20 pl-6 shrink-0">
-            {aiResult.most_reliable && (
-              <div className="text-center bg-gray-950/50 rounded-lg px-4 py-2 border border-gray-800/50">
-                <div className="text-[10px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">Most Reliable</div>
-                <div className="text-sm font-bold text-emerald-400">
-                  {vendors.find((v) => v.id === aiResult.most_reliable)?.name ?? aiResult.most_reliable}
-                </div>
-              </div>
-            )}
-            {aiResult.highest_risk && (
-              <div className="text-center bg-gray-950/50 rounded-lg px-4 py-2 border border-gray-800/50">
-                <div className="text-[10px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">Highest Risk</div>
-                <div className="text-sm font-bold text-rose-400">
-                  {vendors.find((v) => v.id === aiResult.highest_risk)?.name ?? aiResult.highest_risk}
-                </div>
-              </div>
-            )}
-          </div>
+      {error && <p role="alert" className="text-sm text-rose-400 mb-4">Could not load the scores. Trying again...</p>}
+      {!vendors && !error && <p className="text-sm text-gray-400">Loading...</p>}
+      {vendors && (
+        <div className={`grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 transition-opacity ${isCurrent ? "" : "opacity-50"}`}>
+          {vendors.map((v) => (
+            <VendorCard key={v.id} vendor={v} onOpen={(title, filter) => setOpened({ title, vendorId: v.id, filter: { ...scope, ...filter } })} />
+          ))}
         </div>
       )}
-
-      {aiStatus === "error" && (
-        <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-4 mb-8 text-sm text-rose-400 flex items-center gap-3">
-          <AlertTriangle size={18} />
-          <span className="font-medium">AI analysis failed: {aiError}</span>
-          <button onClick={runAnalysis} className="ml-auto bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs font-bold py-1.5 px-3 rounded-lg transition-colors flex items-center gap-1.5">
-            <RefreshCw size={12} /> Retry
-          </button>
-        </div>
-      )}
-
-      {/* ── Vendor Cards Grid ── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {vendors.map((v) => {
-          const insight = getVendorInsight(v.id);
-          return <VendorCard key={v.id} vendor={v} insight={insight} />;
-        })}
-      </div>
+      {opened && <VendorRecords {...opened} onClose={() => setOpened(null)} />}
     </div>
   );
 }

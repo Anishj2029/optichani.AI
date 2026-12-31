@@ -13,7 +13,7 @@ const { redeemTicket } = require("./services/streamTickets");
 const { requireDb } = require("./middleware/requireDb");
 const { protect, allowRoles } = require("./middleware/authMiddleware");
 const { verifyWebhook } = require("./middleware/verifyWebhook");
-const { apiLimit, analysisLimit, webhookLimit } = require("./middleware/rateLimits");
+const { apiLimit, webhookLimit } = require("./middleware/rateLimits");
 const { errorHandler } = require("./middleware/errorHandler");
 
 dotenv.config();
@@ -50,8 +50,6 @@ app.use(express.json());
 // --- API Routes ---
 app.use("/api", apiLimit, requireDb);
 app.use("/api/auth", authRoutes);
-const analyzeRoutes = require("./routes/analyzeRoutes");
-app.use("/api/analyze", protect, analysisLimit, analyzeRoutes);
 app.use("/api", protect, dataRoutes);
 
 // --- SSE client registry ---

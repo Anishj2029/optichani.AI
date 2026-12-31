@@ -33,7 +33,7 @@ function groupSignals(signals, mode) {
   const unknown = [];
   // `why` is the wording of the signal, with its limits. The statement is what a person reads.
   const add = (name, value, source, statement, likelihood, ...used) =>
-    found.push({ name, value, source, statement, why: used.map((s) => s.why).join(". "), likelihood, evidenceIds: [...new Set(used.flatMap((s) => s.evidenceIds))] });
+    found.push({ name, value, source, statement, why: [...new Set(used.map((s) => s.why))].join(". "), likelihood, evidenceIds: [...new Set(used.flatMap((s) => s.evidenceIds))] });
   const lacks = (name, label, ...asked) => unknown.push({ name, label, why: asked.find((s) => s?.state === "unknown")?.why ?? "Nothing is known" });
 
   // Weather and waves: bad if either is, fine only if both are

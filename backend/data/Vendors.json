@@ -5,43 +5,79 @@
     "type": "Road & Last Mile",
     "region": "India / Europe / Japan",
     "contact": "ops@swiftcargo.in",
-    "on_time_rate": 91,
-    "total_shipments": 312,
-    "delayed_shipments": 28,
-    "avg_delay_hours": 1.8,
-    "blame_score": 12,
-    "status": "good",
-    "monthly_performance": [
-      { "month": "Nov", "on_time_rate": 94 },
-      { "month": "Dec", "on_time_rate": 88 },
-      { "month": "Jan", "on_time_rate": 92 },
-      { "month": "Feb", "on_time_rate": 90 },
-      { "month": "Mar", "on_time_rate": 93 },
-      { "month": "Apr", "on_time_rate": 91 }
-    ],
-    "risk_routes": [],
-    "incidents": [
-      {
-        "id": "INC-001",
-        "date": "2026-03-12",
-        "shipment_id": "SH-089",
-        "leg": "Mumbai Warehouse → Mumbai Port",
-        "delay_hours": 2,
-        "reason": "traffic_congestion",
-        "vendor_fault": false,
-        "resolved": true
+    "history": {
+      "legs_per_month": 52,
+      "on_time_by_month": [
+        94,
+        88,
+        92,
+        90,
+        93,
+        91
+      ],
+      "avg_delay_hours": 1.8,
+      "causes": {
+        "congestion": 4,
+        "breakdown": 2,
+        "operations": 2,
+        "weather": 1,
+        "unknown": 1
       },
-      {
-        "id": "INC-002",
-        "date": "2026-02-08",
-        "shipment_id": "SH-071",
-        "leg": "Delhi Airport → Delhi Warehouse",
-        "delay_hours": 3,
-        "reason": "vehicle_breakdown",
-        "vendor_fault": true,
-        "resolved": true
-      }
-    ]
+      "routes": [
+        {
+          "type": "road",
+          "origin": "Mumbai Warehouse",
+          "destination": "Mumbai Port (JNPT)",
+          "hours": 3
+        },
+        {
+          "type": "road",
+          "origin": "Pune Factory",
+          "destination": "Mumbai Port (JNPT)",
+          "hours": 5
+        },
+        {
+          "type": "road",
+          "origin": "Surat Textile Hub",
+          "destination": "Nhava Sheva Port",
+          "hours": 8
+        },
+        {
+          "type": "road",
+          "origin": "Delhi Industrial Zone",
+          "destination": "Delhi Airport (IGI)",
+          "hours": 3
+        },
+        {
+          "type": "road",
+          "origin": "Tokyo Narita Airport",
+          "destination": "Tokyo Factory — Koto Ward",
+          "hours": 4
+        }
+      ],
+      "incidents": [
+        {
+          "id": "INC-001",
+          "date": "2026-03-12",
+          "shipment_id": "SH-089",
+          "type": "road",
+          "origin": "Mumbai Warehouse",
+          "destination": "Mumbai Port (JNPT)",
+          "delay_hours": 2,
+          "cause": "congestion"
+        },
+        {
+          "id": "INC-002",
+          "date": "2026-02-08",
+          "shipment_id": "SH-071",
+          "type": "road",
+          "origin": "Delhi Airport (IGI)",
+          "destination": "Delhi Industrial Zone",
+          "delay_hours": 3,
+          "cause": "breakdown"
+        }
+      ]
+    }
   },
   {
     "id": "V-002",
@@ -49,76 +85,101 @@
     "type": "Sea Freight",
     "region": "India — Middle East — Europe",
     "contact": "ops@fastfreight.com",
-    "on_time_rate": 67,
-    "total_shipments": 198,
-    "delayed_shipments": 65,
-    "avg_delay_hours": 8.4,
-    "blame_score": 58,
-    "status": "at_risk",
-    "monthly_performance": [
-      { "month": "Nov", "on_time_rate": 78 },
-      { "month": "Dec", "on_time_rate": 71 },
-      { "month": "Jan", "on_time_rate": 69 },
-      { "month": "Feb", "on_time_rate": 65 },
-      { "month": "Mar", "on_time_rate": 62 },
-      { "month": "Apr", "on_time_rate": 67 }
-    ],
-    "risk_routes": [
-      {
-        "route": "Mumbai → Dubai",
-        "season": "Jun–Sep",
-        "on_time_rate": 51,
-        "reason": "Monsoon weather impact on Arabian Sea"
+    "history": {
+      "legs_per_month": 33,
+      "on_time_by_month": [
+        78,
+        71,
+        69,
+        65,
+        62,
+        67
+      ],
+      "avg_delay_hours": 8.4,
+      "causes": {
+        "breakdown": 4,
+        "congestion": 3,
+        "customs": 1,
+        "weather": 1,
+        "unknown": 1
       },
-      {
-        "route": "Port Said → Hamburg",
-        "season": "Year-round",
-        "on_time_rate": 58,
-        "reason": "Red Sea rerouting adding 3–4 days"
-      }
-    ],
-    "incidents": [
-      {
-        "id": "INC-003",
-        "date": "2026-04-10",
-        "shipment_id": "SH-141",
-        "leg": "Mumbai Port → Dubai Port",
-        "delay_hours": 11,
-        "reason": "vessel_breakdown",
-        "vendor_fault": true,
-        "resolved": true
-      },
-      {
-        "id": "INC-004",
-        "date": "2026-03-28",
-        "shipment_id": "SH-128",
-        "leg": "Colombo Hub → Rotterdam",
-        "delay_hours": 72,
-        "reason": "port_congestion",
-        "vendor_fault": false,
-        "resolved": true
-      },
-      {
-        "id": "INC-005",
-        "date": "2026-03-05",
-        "shipment_id": "SH-112",
-        "leg": "Nhava Sheva → Jebel Ali",
-        "delay_hours": 18,
-        "reason": "customs_documentation",
-        "vendor_fault": true,
-        "resolved": true
-      },
-      {
-        "id": "INC-006",
-        "date": "2026-02-14",
-        "shipment_id": "SH-099",
-        "leg": "Mumbai Port → Dubai Port",
-        "delay_hours": 9,
-        "reason": "vehicle_breakdown",
-        "vendor_fault": true,
-        "resolved": true
-      }
-    ]
+      "routes": [
+        {
+          "type": "sea",
+          "origin": "Mumbai Port (JNPT)",
+          "destination": "Dubai Port (Jebel Ali)",
+          "hours": 70,
+          "often_late": true
+        },
+        {
+          "type": "sea",
+          "origin": "Port Said, Egypt",
+          "destination": "Hamburg Port",
+          "hours": 200,
+          "often_late": true
+        },
+        {
+          "type": "sea",
+          "origin": "Chennai Port",
+          "destination": "Colombo Transshipment Hub",
+          "hours": 40
+        },
+        {
+          "type": "sea",
+          "origin": "Colombo Transshipment Hub",
+          "destination": "Rotterdam Port",
+          "hours": 370
+        },
+        {
+          "type": "sea",
+          "origin": "Mumbai Port (JNPT)",
+          "destination": "Port Said, Egypt",
+          "hours": 170
+        }
+      ],
+      "incidents": [
+        {
+          "id": "INC-003",
+          "date": "2026-04-10",
+          "shipment_id": "SH-141",
+          "type": "sea",
+          "origin": "Mumbai Port (JNPT)",
+          "destination": "Dubai Port (Jebel Ali)",
+          "delay_hours": 11,
+          "cause": "breakdown"
+        },
+        {
+          "id": "INC-004",
+          "date": "2026-03-28",
+          "shipment_id": "SH-128",
+          "type": "sea",
+          "origin": "Colombo Transshipment Hub",
+          "destination": "Rotterdam Port",
+          "delay_hours": 72,
+          "cause": "congestion"
+        },
+        {
+          "id": "INC-005",
+          "date": "2026-03-05",
+          "shipment_id": "SH-112",
+          "type": "sea",
+          "origin": "Nhava Sheva Port",
+          "destination": "Dubai Port (Jebel Ali)",
+          "delay_hours": 18,
+          "cause": "customs"
+        },
+        {
+          "id": "INC-006",
+          "date": "2026-02-14",
+          "shipment_id": "SH-099",
+          "type": "sea",
+          "origin": "Mumbai Port (JNPT)",
+          "destination": "Dubai Port (Jebel Ali)",
+          "delay_hours": 9,
+          "cause": "breakdown"
+        }
+      ]
+    }
   },
   {
     "id": "V-003",
@@ -126,49 +187,79 @@
     "type": "Air Freight & European Road",
     "region": "Europe / Southeast Asia",
     "contact": "ops@eurolink.eu",
-    "on_time_rate": 83,
-    "total_shipments": 156,
-    "delayed_shipments": 27,
-    "avg_delay_hours": 3.2,
-    "blame_score": 31,
-    "status": "good",
-    "monthly_performance": [
-      { "month": "Nov", "on_time_rate": 85 },
-      { "month": "Dec", "on_time_rate": 79 },
-      { "month": "Jan", "on_time_rate": 84 },
-      { "month": "Feb", "on_time_rate": 82 },
-      { "month": "Mar", "on_time_rate": 86 },
-      { "month": "Apr", "on_time_rate": 83 }
-    ],
-    "risk_routes": [
-      {
-        "route": "Frankfurt → Berlin",
-        "season": "Dec–Jan",
-        "on_time_rate": 71,
-        "reason": "Winter weather delays on Autobahn"
-      }
-    ],
-    "incidents": [
-      {
-        "id": "INC-007",
-        "date": "2026-04-01",
-        "shipment_id": "SH-134",
-        "leg": "Frankfurt Airport → Berlin Warehouse",
-        "delay_hours": 5,
-        "reason": "traffic_congestion",
-        "vendor_fault": false,
-        "resolved": true
+    "history": {
+      "legs_per_month": 26,
+      "on_time_by_month": [
+        85,
+        79,
+        84,
+        82,
+        86,
+        83
+      ],
+      "avg_delay_hours": 3.2,
+      "causes": {
+        "congestion": 3,
+        "weather": 3,
+        "customs": 2,
+        "operations": 1,
+        "unknown": 1
       },
-      {
-        "id": "INC-008",
-        "date": "2026-02-22",
-        "shipment_id": "SH-104",
-        "leg": "Singapore Changi → Tokyo Narita",
-        "delay_hours": 4,
-        "reason": "customs_hold",
-        "vendor_fault": false,
-        "resolved": true
-      }
-    ]
+      "routes": [
+        {
+          "type": "road",
+          "origin": "Frankfurt Airport",
+          "destination": "Berlin Warehouse",
+          "hours": 9,
+          "often_late": true
+        },
+        {
+          "type": "air",
+          "origin": "Singapore Changi Hub",
+          "destination": "Tokyo Narita Airport",
+          "hours": 9
+        },
+        {
+          "type": "air",
+          "origin": "Delhi Airport (IGI)",
+          "destination": "Singapore Changi Hub",
+          "hours": 8
+        },
+        {
+          "type": "air",
+          "origin": "Dubai Port (Jebel Ali)",
+          "destination": "Frankfurt Airport",
+          "hours": 9
+        },
+        {
+          "type": "road",
+          "origin": "Hamburg Port",
+          "destination": "Stuttgart Factory",
+          "hours": 11
+        }
+      ],
+      "incidents": [
+        {
+          "id": "INC-007",
+          "date": "2026-04-01",
+          "shipment_id": "SH-134",
+          "type": "road",
+          "origin": "Frankfurt Airport",
+          "destination": "Berlin Warehouse",
+          "delay_hours": 5,
+          "cause": "congestion"
+        },
+        {
+          "id": "INC-008",
+          "date": "2026-02-22",
+          "shipment_id": "SH-104",
+          "type": "air",
+          "origin": "Singapore Changi Hub",
+          "destination": "Tokyo Narita Airport",
+          "delay_hours": 4,
+          "cause": "customs"
+        }
+      ]
+    }
   }
 ]

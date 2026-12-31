@@ -99,6 +99,7 @@ const noteCause = (shipment, legId, result) =>
           label: result.causes[0].label,
           probability: result.probability,
           explanation: result.explanation,
+          action: result.action,
         },
       },
     }

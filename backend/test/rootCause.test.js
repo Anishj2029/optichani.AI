@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { startApp } = require("./helpers/app");
 const { combine, factorFor } = require("../pipeline/engines/rootCause/bayes");
 const { findCause } = require("../pipeline/engines/rootCause");
+const { FOR_CAUSE } = require("../pipeline/engines/rootCause/actions");
 const { CAUSES, CLAIM, CLAIM_VALUES, PLACE, PLACE_VALUES, PRIOR, YES } = require("../pipeline/engines/rootCause/tables");
 const { signalsAround } = require("../pipeline/signals/around");
 const { createPipeline, readCauses, readLog, setOutage } = require("../pipeline");
@@ -149,6 +150,11 @@ describe("the root cause engine", () => {
     assert.equal(piece(road(s("bad_weather", "no")), "bad_conditions").value, "no");
   });
 
+  test("a reason that two signals share is written once", () => {
+    const same = [s("bad_weather", "no", "Within the limits"), s("rough_sea", "no", "Within the limits")];
+    assert.equal(piece(sea(same), "bad_conditions").why, "Within the limits");
+    assert.deepEqual(piece(sea(same), "bad_conditions").evidenceIds, ["ev-bad_weather", "ev-rough_sea"]);
+  });
   test("a stated breakdown and a fault report are one voice", () => {
     const report = road(s("fault_reported", "yes"), STOPPED);
     const both = road(s("fault_reported", "yes"), claim("breakdown"), STOPPED);
@@ -212,6 +218,30 @@ describe("the root cause engine", () => {
     const input = { leg: { type: "road" }, signals: [...claim("weather"), ...STOPPED] };
     assert.deepEqual(findCause(input), findCause(structuredClone(input)));
     assert.equal(findCause({ leg: { type: "rail" }, signals: [] }), null);
+  });
+});
+
+describe("what to do about it", () => {
+  test("each cause has a suggestion", () => {
+    for (const cause of names.filter((n) => n !== "other")) assert.ok(FOR_CAUSE[cause]?.length > 20, cause);
+  });
+  test("a named cause gives its own suggestion", () => {
+    assert.equal(sea(claim("breakdown"), STOPPED).action, FOR_CAUSE.breakdown);
+  });
+  test("when the evidence contradicts the carrier, ask for proof first", () => {
+    const result = sea(claim("weather"), STOPPED, s("bad_weather", "no"), s("rough_sea", "no"));
+    assert.equal(result.name, "breakdown");
+    assert.match(result.action, /^Ask the carrier for proof of its reason/);
+    assert.ok(result.action.endsWith(FOR_CAUSE.breakdown));
+  });
+  test("without a cause, it names the evidence that is missing", () => {
+    const waiting = s("bad_weather", "unknown", "Waiting for open-meteo");
+    assert.match(road(claim("breakdown"), s("waiting_at_an_end", "unknown"), s("stopped_on_the_way", "unknown")).action, /where the goods are now/);
+    assert.match(road(claim("breakdown"), MOVING, waiting).action, /^Wait a little/);
+    assert.match(road(claim(), MOVING).action, /for the reason/);
+    const contradicted = road(claim("breakdown"), MOVING, s("bad_weather", "no"));
+    assert.equal(contradicted.name, null);
+    assert.match(contradicted.action, /^Ask the carrier for proof/);
   });
 });
 
@@ -445,8 +475,14 @@ describe("with the whole pipeline", () => {
     assert.equal(cause.name, "customs");
     const known = (await server.getJson("/api/evidence?shipment_id=SH-002")).map((e) => e.id);
     for (const e of cause.evidence) for (const id of e.evidence_ids) assert.ok(known.includes(id), `${e.name}: ${id}`);
+    const ids = cause.evidence.flatMap((e) => e.evidence_ids);
+    const records = await server.getJson(`/api/evidence?ids=${ids.join(",")}`);
+    assert.deepEqual(records.map((r) => r.id).sort(), [...new Set(ids)].sort());
+    assert.deepEqual((await server.getJson(`/api/evidence?ids=${ids[0]}`)).map((r) => r.id), [ids[0]]);
     const { legs } = await server.getJson("/api/shipments/SH-002");
     assert.equal(legs[2].cause.name, "customs");
+    assert.equal(cause.action, FOR_CAUSE.customs);
+    assert.equal(legs[2].cause.action, cause.action);
     assert.equal((await server.getJson("/api/causes?shipment_id=SH-001")).length, 0);
     assert.equal((await server.get("/api/causes?leg_id[$ne]=x")).status, 400);
     assert.equal((await server.post("/reset")).status, 200);

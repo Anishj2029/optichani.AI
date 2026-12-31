@@ -31,32 +31,8 @@ function reducer(state, action) {
     case "SHIPMENT":
       return { ...state, shipments: state.shipments.map((s) => (s.id === action.payload.id ? action.payload : s)) };
 
-    case "SET_BLAME": {
-      const { vendor_fault, vendor_id } = action.payload;
-      return {
-        ...state,
-        blameReports: { ...state.blameReports, [action.payload.leg_id]: action.payload },
-        vendors: state.vendors.map((v) => {
-          if (v.id !== vendor_id) return v;
-          const newRate = vendor_fault ? Math.max(0, v.on_time_rate - 4) : v.on_time_rate;
-          const updatedMonthly = v.monthly_performance.map((m, i) =>
-            i === v.monthly_performance.length - 1 ? { ...m, on_time_rate: newRate } : m
-          );
-          return {
-            ...v,
-            on_time_rate: newRate,
-            blame_score: vendor_fault ? Math.min(100, v.blame_score + 12) : v.blame_score,
-            monthly_performance: updatedMonthly,
-            incidents: vendor_fault
-              ? [{ id: `INC-LIVE-${Date.now()}`, date: new Date().toISOString().split("T")[0], shipment_id: action.payload.shipment_id, leg: action.payload.leg_id, delay_hours: action.payload.delay_hours, reason: action.payload.reason, vendor_fault: true, resolved: false }, ...v.incidents]
-              : v.incidents,
-          };
-        }),
-      };
-    }
-
     case "RESET":
-      return { ...state, events: [], blameReports: {} };
+      return { ...state, events: [] };
 
     default:
       return state;
@@ -65,9 +41,7 @@ function reducer(state, action) {
 
 const initialState = {
   shipments: [],
-  vendors: [],
   events: [],
-  blameReports: {},
   loadStatus: "loading", // loading | ready | error
 };
 
@@ -90,12 +64,11 @@ export function AppProvider({ children }) {
     do {
       loadAgain.current = false;
       try {
-        const [shipments, vendors, events] = await Promise.all([
+        const [shipments, events] = await Promise.all([
           api("/api/shipments"),
-          api("/api/vendors"),
           api("/api/events?kind=delay"),
         ]);
-        dispatch({ type: "LOADED", payload: { shipments, vendors, events } });
+        dispatch({ type: "LOADED", payload: { shipments, events } });
       } catch (err) {
         console.error("Could not load the dashboard:", err);
         dispatch({ type: "LOAD_FAILED" });

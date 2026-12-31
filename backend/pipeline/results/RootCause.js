@@ -26,6 +26,7 @@ const rootCauseSchema = new mongoose.Schema({
   ],
   unknown: [{ _id: false, name: String, label: String, why: String }],
   explanation: [String],
+  action: String, // what someone could do about it
 });
 
 rootCauseSchema.index({ shipmentId: 1, legId: 1, version: 1 }, { unique: true });

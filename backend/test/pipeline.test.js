@@ -132,7 +132,8 @@ describe("when a source fails", () => {
     let [weather] = await weatherFor("SH-003");
     assert.deepEqual([weather.status, weather.problem], ["waiting", "Answered 500"]);
     assert.equal((await readEvidence({ shipmentId: "SH-003", status: "ok", limit: 9 }))[0].kind, "carrier_report");
-    assert.deepEqual((await pipeline.health()).map((s) => [s.state, s.waiting]), [["blocked", 1]]);
+    let [health] = await pipeline.health();
+    assert.deepEqual([health.state, health.waiting, health.stored, health.problem, health.answeredAt], ["blocked", 1, 0, "Answered 500", null]);
 
     // Blocked: another event is accepted, but the source is left alone
     await server.sendEvent({ ...delay, eventId: "carrier-2", shipment_id: "SH-001", leg_id: "SH-001-L3" });
@@ -147,7 +148,9 @@ describe("when a source fails", () => {
     assert.deepEqual([weather.status, weather.problem, weather.value], ["ok", undefined, CALM]);
     assert.equal(source.asked.at(-1).time.toISOString(), at);
     assert.equal((await weatherFor("SH-001"))[0].status, "ok");
-    assert.deepEqual((await pipeline.health()).map((s) => [s.state, s.waiting]), [["working", 0]]);
+    [health] = await pipeline.health();
+    assert.deepEqual([health.state, health.waiting, health.stored, health.problem], ["working", 0, 2, null]);
+    assert.equal(health.answeredAt.getTime(), time);
 
     assert.deepEqual(await logTypes(), [
       "evidence.stored", "evidence.waiting",

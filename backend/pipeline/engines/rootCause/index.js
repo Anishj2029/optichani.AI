@@ -1,5 +1,6 @@
 // The root cause engine: why a leg is late, and how sure we are. The same input always gives the same
 // answer. It touches no database and no network.
+const { suggestAction } = require("./actions");
 const { combine, factorFor } = require("./bayes");
 const { groupSignals } = require("./evidence");
 const { CAUSES, CLEARLY, PRIOR, PROBABILITY_NEEDED, SOURCES_NEEDED, SPEAKS_FOR } = require("./tables");
@@ -59,7 +60,15 @@ function findCause({ leg, signals }) {
   const isConfirmed = evidence.some((e) => e.source !== "carrier" && e.factor >= CLEARLY);
   const isSure = best.probability >= PROBABILITY_NEEDED && sources >= SOURCES_NEEDED && isConfirmed && best.name !== "other";
   const name = isSure ? best.name : null;
-  return { name, probability: best.probability, causes, evidence, unknown, explanation: explain({ best, name, sources, evidence, unknown }) };
+  return {
+    name,
+    probability: best.probability,
+    causes,
+    evidence,
+    unknown,
+    explanation: explain({ best, name, sources, evidence, unknown }),
+    action: suggestAction({ name, evidence, unknown }),
+  };
 }
 
 module.exports = { findCause };

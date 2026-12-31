@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useApp } from "../context/AppContext";
-import BlamePanel from "./BlamePanel";
+import CausePanel from "./CausePanel";
 import { RiskBadge, RiskDetails } from "./Risk";
 import { CauseLine } from "./Cause";
 import {
   Ship, Plane, Truck, Package,
   ChevronDown, ChevronUp,
-  Zap, AlertTriangle, CloudLightning, FileX, ShieldAlert,
+  Search, AlertTriangle, CloudLightning, FileX, ShieldAlert,
 } from "lucide-react";
 
 const REASON_LABEL = {
@@ -54,7 +54,7 @@ function StatusBadge({ status }) {
   return <span className={`px-2 py-0.5 rounded text-xs font-medium ${cls}`}>{label}</span>;
 }
 
-function LegTimeline({ legs }) {
+function LegTimeline({ legs, onExplain }) {
   return (
     <div className="flex flex-col gap-0 ml-4 border-l border-gray-800">
       {legs.map((leg) => (
@@ -88,6 +88,11 @@ function LegTimeline({ legs }) {
               </span>
             </div>
             <CauseLine cause={leg.cause} details />
+            {leg.cause && (
+              <button onClick={() => onExplain(leg)} className="mt-2 text-sm text-blue-400 hover:text-blue-300">
+                Evidence and history
+              </button>
+            )}
             {leg.delay_message && (
               <div className="mt-3 text-sm text-amber-400/90 bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/20 flex items-start gap-2">
                  <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -104,7 +109,7 @@ function LegTimeline({ legs }) {
 export default function ShipmentTracker() {
   const { state } = useApp();
   const [expanded, setExpanded]         = useState(null);
-  const [blameTarget, setBlameTarget]   = useState(null);
+  const [explained, setExplained]       = useState(null); // { shipmentId, legId }
   const [activeFilter, setActiveFilter] = useState(null);
 
   const toggle = (id) => setExpanded(expanded === id ? null : id);
@@ -235,14 +240,14 @@ export default function ShipmentTracker() {
                 <div className="flex items-center justify-end gap-4 w-[16%]">
                   {worstLeg && isDelayed && (
                     <button
-                      className="flex items-center gap-1.5 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded shadow-lg shadow-purple-500/20 transition-all"
+                      className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded transition-colors whitespace-nowrap"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setBlameTarget({ shipment: s, leg: worstLeg });
+                        setExplained({ shipmentId: s.id, legId: worstLeg.leg_id });
                       }}
                     >
-                      <Zap size={13} strokeWidth={2.5} />
-                      AI Analysis
+                      <Search size={13} strokeWidth={2.5} />
+                      Why late?
                     </button>
                   )}
                   {!isDelayed && <StatusBadge status={cardStatus} />}
@@ -273,7 +278,7 @@ export default function ShipmentTracker() {
                   <div className="text-sm font-semibold text-gray-400 mb-6 uppercase tracking-wider">
                     Leg Breakdown
                   </div>
-                  <LegTimeline legs={s.legs} />
+                  <LegTimeline legs={s.legs} onExplain={(leg) => setExplained({ shipmentId: s.id, legId: leg.leg_id })} />
                 </div>
               )}
             </div>
@@ -281,13 +286,7 @@ export default function ShipmentTracker() {
         })}
       </div>
 
-      {blameTarget && (
-        <BlamePanel
-          shipment={blameTarget.shipment}
-          leg={blameTarget.leg}
-          onClose={() => setBlameTarget(null)}
-        />
-      )}
+      {explained && <CausePanel {...explained} onClose={() => setExplained(null)} />}
     </div>
   );
 }

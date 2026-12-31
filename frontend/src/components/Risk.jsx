@@ -1,3 +1,5 @@
+import Records from "./Records";
+
 const LEVEL = {
   low:    { label: "Low",    text: "text-emerald-400", bar: "bg-emerald-500" },
   medium: { label: "Medium", text: "text-amber-400",   bar: "bg-amber-500" },
@@ -41,7 +43,7 @@ export function RiskDetails({ risk }) {
             <span className={`tabular-nums ${f.points === null ? "text-gray-600" : "text-gray-300"}`}>
               {f.points === null ? "?" : `+${Math.round(f.points)}`}
             </span>
-            <span className="text-gray-500">{f.why}</span>
+            <span className="text-gray-500">{f.why}<Records ids={f.evidence_ids} /></span>
           </li>
         ))}
       </ul>

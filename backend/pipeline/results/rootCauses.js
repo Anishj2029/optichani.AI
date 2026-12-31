@@ -6,5 +6,6 @@ module.exports = versionsOf(RootCause, (r) =>
     r.name,
     r.causes.map((c) => [c.name, Math.round(c.probability * 100)]),
     r.evidence.map((e) => [e.name, e.value]),
+    r.action ?? null,
   ])
 );

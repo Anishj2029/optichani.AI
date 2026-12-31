@@ -88,8 +88,9 @@ function createEvidenceStore({ gateway, sources, log, onFilled = () => {} }) {
   return { add, addFromEvent, fillGaps };
 }
 
-const readEvidence = ({ shipmentId, legId, status, limit }) => {
-  const filter = Object.fromEntries(Object.entries({ shipmentId, legId, status }).filter(([, v]) => v !== undefined));
+const readEvidence = ({ shipmentId, legId, status, evidenceIds, limit }) => {
+  const evidenceId = evidenceIds && { $in: evidenceIds };
+  const filter = Object.fromEntries(Object.entries({ shipmentId, legId, status, evidenceId }).filter(([, v]) => v !== undefined));
   return Evidence.find(filter).sort({ "observedFor.time": -1, _id: -1 }).limit(limit).lean();
 };
 
@@ -108,12 +109,13 @@ const readLegEvidence = ({ shipmentId, legId, time, before = 24, after = 0 }) =>
 const lastReportTime = async ({ shipmentId, legId }) =>
   (await Evidence.findOne({ shipmentId, legId, kind: "carrier_report" }).sort({ "observedFor.time": -1 }).lean())?.observedFor.time;
 
-const countWaiting = async () =>
-  Object.fromEntries(
-    (await Evidence.aggregate([{ $match: { status: "waiting" } }, { $group: { _id: "$source", count: { $sum: 1 } } }]))
-      .map(({ _id, count }) => [_id, count])
-  );
+// How many facts each source has given, and how many are still missing: { [source]: { stored, waiting } }
+const countFacts = async () => {
+  const countOf = (status) => ({ $sum: { $cond: [{ $eq: ["$status", status] }, 1, 0] } });
+  const rows = await Evidence.aggregate([{ $group: { _id: "$source", stored: countOf("ok"), waiting: countOf("waiting") } }]);
+  return Object.fromEntries(rows.map(({ _id, stored, waiting }) => [_id, { stored, waiting }]));
+};
 
 const forgetEvidence = (shipmentIds) => Evidence.deleteMany({ shipmentId: { $in: shipmentIds } });
 
-module.exports = { createEvidenceStore, readEvidence, readLegEvidence, lastReportTime, countWaiting, forgetEvidence };
+module.exports = { createEvidenceStore, readEvidence, readLegEvidence, lastReportTime, countFacts, forgetEvidence };

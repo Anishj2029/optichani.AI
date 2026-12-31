@@ -30,6 +30,10 @@ turned into yes, no or unknown signals, and a simulator sends positions and stat
 **Update, Phase 6.** The root cause engine works out why a leg is late from the evidence, with Bayes' theorem. The
 AI analysis now reads its data from the database instead of trusting the browser.
 
+**Update, Phase 7.** Bug 6 is fixed. The dashboard shows each cause with its evidence, history and a suggested
+action, the state of each data source, and vendor scores counted from delivery records. Gemini is removed, so
+the AI analysis described below no longer exists.
+
 The rest of this page describes the code as it was on the audit date.
 
 This replaces the findings in `audit/`, which describe an earlier version of the code. For
