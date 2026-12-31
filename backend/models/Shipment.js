@@ -11,7 +11,12 @@ const legSchema = new mongoose.Schema({
   promisedETA: { type: Date },
   actualETA: { type: Date },
   departedAt: { type: Date },
-  status: { type: String, enum: ["pending", "on_track", "delayed", "completed"], default: "pending" },
+  status: { type: String, enum: ["pending", "on_track", "at_risk", "delayed", "completed"], default: "pending" },
+  // Set by the latest delay reported on this leg
+  delayHours: { type: Number },
+  reason: { type: String },
+  delayMessage: { type: String },
+  severity: { type: String },
   notes: { type: String }
 });
 

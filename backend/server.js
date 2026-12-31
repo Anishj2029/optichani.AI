@@ -1,10 +1,12 @@
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
-const connectDB = require("./config/db");
+const { connectDB, isDbReady } = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
 const { scriptedEvents } = require("./webhook-events");
-const { normalizeEvent, toLegacySsePayload } = require("./services/eventNormalizer");
+const dataRoutes = require("./routes/dataRoutes");
+const { ingestEvent, resetSampleData } = require("./services/eventService");
+const { requireDb } = require("./middleware/requireDb");
 const { errorHandler } = require("./middleware/errorHandler");
 
 dotenv.config();
@@ -18,10 +20,10 @@ app.use(cors({ origin: "*" }));
 app.use(express.json());
 
 // --- API Routes ---
-app.use("/api/auth", authRoutes);
+app.use("/api/auth", requireDb, authRoutes);
 const analyzeRoutes = require("./routes/analyzeRoutes");
 app.use("/api/analyze", analyzeRoutes);
-
+app.use("/api", requireDb, dataRoutes);
 
 // --- SSE client registry ---
 let clients = [];
@@ -36,7 +38,7 @@ function broadcast(event) {
     try { res.write(payload); return true; }
     catch (_) { return false; } // drop dead connections
   });
-  console.log(`[broadcast] ${event.type} → ${event.data?.shipment_id || ""} (${clients.length} clients)`);
+  console.log(`[broadcast] ${event.type} → ${event.event?.shipment_id || ""} (${clients.length} clients)`);
 }
 
 // --- SSE endpoint ---
@@ -59,10 +61,7 @@ app.get("/events", (req, res) => {
   }, 25000);
 
   // Start demo on first ever connection
-  if (!demoStarted) {
-    demoStarted = true;
-    startDemoScript();
-  }
+  if (!demoStarted && isDbReady()) startDemoScript();
 
   req.on("close", () => {
     clearInterval(heartbeat);
@@ -72,7 +71,7 @@ app.get("/events", (req, res) => {
 });
 
 // --- Manual webhook endpoint ---
-app.post("/webhook", (req, res) => {
+app.post("/webhook", requireDb, async (req, res, next) => {
   try {
     const rawEvent = req.body;
     // ensure message default exists before normalization
@@ -80,30 +79,35 @@ app.post("/webhook", (req, res) => {
       rawEvent.message = "Manual delay reported via webhook";
     }
 
-    const normalized = normalizeEvent(rawEvent, { source: "manual", provider: "webhook" });
-    const legacyPayload = toLegacySsePayload(normalized);
-    broadcast(legacyPayload);
-    res.json({ status: "ok", eventId: normalized.eventId, validation: normalized.validation });
+    const { eventId, validation, message } = await ingestEvent(rawEvent, { source: "manual", provider: "webhook" });
+    if (message) broadcast(message);
+    res.json({ status: message ? "ok" : "duplicate", eventId, validation });
   } catch (error) {
-    return res.status(400).json({ error: error.message });
+    if (error.status >= 400 && error.status < 500) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    next(error);
   }
 });
 
 // --- Reset endpoint ---
-app.post("/reset", (req, res) => {
-  demoTimers.forEach((t) => clearTimeout(t));
-  demoTimers = [];
-  demoStarted = false;
-  broadcast({ type: "reset", timestamp: new Date().toISOString() });
-  demoStarted = true;
-  startDemoScript();
-  res.json({ status: "ok", message: "Demo reset and restarted" });
+app.post("/reset", requireDb, async (req, res, next) => {
+  try {
+    stopDemoScript();
+    await resetSampleData();
+    broadcast({ type: "reset", timestamp: new Date().toISOString() });
+    startDemoScript();
+    res.json({ status: "ok", message: "Demo reset and restarted" });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // --- Health check (Render uses this to detect the service is up) ---
 app.get("/status", (req, res) => {
   res.json({
     status: "running",
+    database: isDbReady() ? "connected" : "unavailable",
     clients_connected: clients.length,
     uptime_seconds: Math.floor(process.uptime()),
   });
@@ -113,19 +117,27 @@ app.get("/status", (req, res) => {
 app.get("/", (req, res) => res.send("BlameChain backend running"));
 
 // --- Scripted demo ---
+function stopDemoScript() {
+  demoTimers.forEach((t) => clearTimeout(t));
+  demoTimers = [];
+}
+
 function startDemoScript() {
+  stopDemoScript();
+  demoStarted = true;
   console.log("\n[demo] Scripted events armed. The first fires in 5 seconds.\n");
   scriptedEvents.forEach(({ delay_ms, event }) => {
-    const t = setTimeout(() => {
+    const t = setTimeout(async () => {
       console.log(`[demo] Firing event at t=${delay_ms / 1000}s`);
       try {
-        const normalized = normalizeEvent(event, { source: "scripted", provider: "simulator" });
-        const legacyPayload = toLegacySsePayload(normalized);
-        broadcast(legacyPayload);
+        const { message } = await ingestEvent(event, { source: "scripted", provider: "simulator" });
+        if (message) broadcast(message);
+        else console.log(`[demo] ${event.eventId} is already recorded`);
       } catch (err) {
-        console.error("[demo] Failed to normalize scripted event:", err.message);
+        console.error("[demo] Failed to record scripted event:", err.message);
       }
     }, delay_ms);
+    t.unref(); // pending demo events should not keep a closing server alive
     demoTimers.push(t);
   });
 }

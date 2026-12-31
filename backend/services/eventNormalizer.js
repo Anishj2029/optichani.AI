@@ -48,6 +48,15 @@ function normalizeEvent(rawEvent, options = {}) {
     throw new Error("Missing or invalid shipmentId");
   }
 
+  if (rawEvent.eventId !== undefined && (typeof rawEvent.eventId !== "string" || rawEvent.eventId === "")) {
+    throw new Error("Invalid eventId: expected text");
+  }
+
+  const downstream = rawEvent.downstream_legs_at_risk;
+  if (downstream != null && !(Array.isArray(downstream) && downstream.every((id) => typeof id === "string"))) {
+    throw new Error("Invalid downstream_legs_at_risk: expected a list of leg IDs");
+  }
+
   if (isDelayReport(rawEvent)) {
     if (!rawEvent.leg_id || typeof rawEvent.leg_id !== "string") {
       throw new Error("Missing or invalid leg_id: a delay must name the leg it affects");
@@ -145,28 +154,7 @@ function normalizeEvent(rawEvent, options = {}) {
   return normalized;
 }
 
-// Helper to map normalized event back to the legacy format required by the frontend SSE listener
-function toLegacySsePayload(normalizedEvent) {
-  return {
-    // The frontend applies "delay" messages as delays and ignores types it does not know.
-    type: isDelayReport(normalizedEvent.payload) ? "delay" : normalizedEvent.eventType,
-    timestamp: normalizedEvent.observedAt,
-    source: normalizedEvent.provenance.kind === "simulated" ? "scripted" : "live",
-    data: {
-      shipment_id: normalizedEvent.shipmentId,
-      ...normalizedEvent.payload,
-      // Re-attach location in legacy format if it exists
-      location: normalizedEvent.location ? {
-        lat: normalizedEvent.location.latitude,
-        lng: normalizedEvent.location.longitude,
-        label: normalizedEvent.location.label
-      } : undefined
-    }
-  };
-}
-
 module.exports = {
   SUPPORTED_EVENT_TYPES,
-  normalizeEvent,
-  toLegacySsePayload
+  normalizeEvent
 };

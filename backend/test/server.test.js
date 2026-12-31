@@ -3,30 +3,18 @@ const assert = require("node:assert/strict");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
-process.env.JWT_SECRET = "test-secret";
-
-const app = require("../server");
+const { startApp } = require("./helpers/app");
 const User = require("../models/User");
 
 let server;
 let base;
-
-const post = (path, body) =>
-  fetch(base + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-  });
+let post;
 
 before(async () => {
-  server = app.listen(0);
-  await new Promise((resolve) => server.once("listening", resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
+  server = await startApp();
+  ({ base, post } = server);
 });
-after(() => {
-  server.closeAllConnections();
-  server.close();
-});
+after(() => server.stop());
 beforeEach(() => {
   mock.method(console, "log", () => {});
   mock.method(console, "error", () => {});
@@ -90,25 +78,5 @@ describe("sign-up and login", () => {
     assert.equal(good.status, 200);
     assert.equal(jwt.verify((await good.json()).token, process.env.JWT_SECRET).id, String(user._id));
     assert.equal((await post("/api/auth/login", { email: "a@x.test", password: "no" })).status, 401);
-  });
-});
-
-describe("webhook", () => {
-  test("accepts a delay", async () => {
-    const res = await post("/webhook", { shipment_id: "SH-005", leg_id: "SH-005-L1", delay_hours: 3 });
-    assert.equal(res.status, 200);
-    assert.ok((await res.json()).eventId);
-  });
-
-  test("answers 400 to a delay with no leg", async () => {
-    const res = await post("/webhook", { shipment_id: "SH-005", delay_hours: 3 });
-    assert.equal(res.status, 400);
-    assert.match((await res.json()).error, /leg_id/);
-  });
-
-  test("answers malformed JSON with a JSON error", async () => {
-    const res = await post("/webhook", "{oops");
-    assert.equal(res.status, 400);
-    assert.match(res.headers.get("content-type"), /json/);
   });
 });

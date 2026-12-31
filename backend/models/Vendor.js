@@ -27,6 +27,19 @@ const vendorSchema = new mongoose.Schema(
         reason: String,
       }
     ],
+    incidents: [
+      {
+        _id: false,
+        incidentId: String, // e.g. INC-003
+        date: String, // YYYY-MM-DD
+        shipmentId: String,
+        leg: String,
+        delayHours: Number,
+        reason: String,
+        vendorFault: Boolean,
+        resolved: Boolean,
+      }
+    ],
   },
   { timestamps: true }
 );

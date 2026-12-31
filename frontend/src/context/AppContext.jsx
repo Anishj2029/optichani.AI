@@ -1,34 +1,27 @@
-import { createContext, useContext, useReducer, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from "react";
 import { BACKEND_URL } from "../config";
-import shipmentsData from "../data/Shipment.json";
-import vendorsData from "../data/Vendors.json";
 
 const AppContext = createContext();
+
+const RETRY_MS = 5000;
 
 function reducer(state, action) {
   switch (action.type) {
 
-    case "DELAY_EVENT": {
-      const { shipment_id, leg_id, delay_hours, reason, message, severity, downstream_legs_at_risk } = action.payload;
+    case "LOADED":
+      return { ...state, ...action.payload, loadStatus: "ready" };
+
+    case "LOAD_FAILED":
+      return { ...state, loadStatus: "error" };
+
+    // The server has already saved the event and updated the shipment, so both are taken as sent.
+    case "EVENT": {
+      const { event, shipment } = action.payload;
+      const isNewDelay = event.delay_hours != null && !state.events.some((e) => e.id === event.id);
       return {
         ...state,
-        shipments: state.shipments.map((s) =>
-          s.id !== shipment_id ? s : {
-            ...s,
-            status: "delayed",
-            legs: s.legs.map((l) => {
-              if (l.leg_id === leg_id)
-                return { ...l, status: "delayed", delay_hours, reason, delay_message: message, severity };
-              if (downstream_legs_at_risk?.includes(l.leg_id))
-                return { ...l, status: "at_risk" };
-              return l;
-            }),
-          }
-        ),
-        events: [
-          { id: Date.now(), shipment_id, leg_id, delay_hours, reason, message, severity, timestamp: new Date().toISOString() },
-          ...state.events,
-        ],
+        shipments: state.shipments.map((s) => (s.id === shipment.id ? shipment : s)),
+        events: isNewDelay ? [event, ...state.events] : state.events,
       };
     }
 
@@ -57,12 +50,7 @@ function reducer(state, action) {
     }
 
     case "RESET":
-      return {
-        shipments: JSON.parse(JSON.stringify(shipmentsData)),
-        vendors:   JSON.parse(JSON.stringify(vendorsData)),
-        events:    [],
-        blameReports: {},
-      };
+      return { ...state, events: [], blameReports: {} };
 
     default:
       return state;
@@ -70,25 +58,71 @@ function reducer(state, action) {
 }
 
 const initialState = {
-  shipments: shipmentsData,
-  vendors: vendorsData,
+  shipments: [],
+  vendors: [],
   events: [],
   blameReports: {},
+  loadStatus: "loading", // loading | ready | error
 };
+
+async function getJson(path) {
+  const res = await fetch(`${BACKEND_URL}${path}`);
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+  return res.json();
+}
 
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [sseStatus, setSseStatus] = useState("connecting"); // connecting | live | error
 
+  // An event that arrives while data is loading may be missing from that data, so a call
+  // made during a load runs it once more afterwards.
+  const loading = useRef(false);
+  const loadAgain = useRef(false);
+
+  const reload = useCallback(async () => {
+    if (loading.current) {
+      loadAgain.current = true;
+      return;
+    }
+    loading.current = true;
+    do {
+      loadAgain.current = false;
+      try {
+        const [shipments, vendors, events] = await Promise.all([
+          getJson("/api/shipments"),
+          getJson("/api/vendors"),
+          getJson("/api/events?kind=delay"),
+        ]);
+        dispatch({ type: "LOADED", payload: { shipments, vendors, events } });
+      } catch (err) {
+        console.error("Could not load the dashboard:", err);
+        dispatch({ type: "LOAD_FAILED" });
+      }
+    } while (loadAgain.current);
+    loading.current = false;
+  }, []);
+
   useEffect(() => {
+    reload();
+
     const es = new EventSource(`${BACKEND_URL}/events`);
 
-    es.onopen = () => setSseStatus("live");
+    // Also runs after a reconnect, to pick up whatever was missed.
+    es.onopen = () => {
+      setSseStatus("live");
+      reload();
+    };
 
     es.onmessage = (e) => {
       const msg = JSON.parse(e.data);
-      if (msg.type === "delay") dispatch({ type: "DELAY_EVENT", payload: msg.data });
-      if (msg.type === "reset") dispatch({ type: "RESET" });
+      if (msg.type === "reset") {
+        dispatch({ type: "RESET" });
+        reload();
+      } else if (msg.event && msg.shipment) {
+        dispatch({ type: "EVENT", payload: msg });
+        if (loading.current) reload();
+      }
     };
 
     es.onerror = () => {
@@ -96,9 +130,16 @@ export function AppProvider({ children }) {
       setSseStatus("error");
     };
     return () => es.close();
-  }, []);
+  }, [reload]);
 
-  return <AppContext.Provider value={{ state, dispatch, sseStatus }}>{children}</AppContext.Provider>;
+  // The live connection can be fine while the database is down, so a failed load retries by itself.
+  useEffect(() => {
+    if (state.loadStatus !== "error") return;
+    const retry = setInterval(reload, RETRY_MS);
+    return () => clearInterval(retry);
+  }, [state.loadStatus, reload]);
+
+  return <AppContext.Provider value={{ state, dispatch, sseStatus, reload }}>{children}</AppContext.Provider>;
 }
 
 export const useApp = () => useContext(AppContext);
