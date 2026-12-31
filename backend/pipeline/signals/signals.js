@@ -145,14 +145,22 @@ const incident = (type, name) => ({ reports, time }) => {
   return report ? yes(report.value.message ?? `The carrier reported a ${name}`, report) : unknown(`No ${name} was reported`);
 };
 
-// Carriers word a reason in their own way: "customs_hold", "vessel_breakdown", "Monsoon weather"
-const claim = (words) => ({ reports }) => {
+// Carriers word a reason in their own way: "customs_hold", "Tyre burst", "Heavy rain". A word counts from
+// its beginning, so that "rain" is not found in "train".
+const says = (starts) => new RegExp(`\\b(${starts.join("|")})`);
+const MEANS = {
+  weather: says(["weather", "storm", "thunder", "monsoon", "cyclon", "typhoon", "hurricane", "rain", "flood", "fog", "snow", "ice\\b", "icy", "wind(s|y)?\\b", "gale", "rough sea", "high wave"]),
+  breakdown: says(["break ?down", "broke", "mechanical", "technical", "engine\\b", "fault", "malfunction", "failure", "tyre", "tire\\b", "puncture", "gearbox", "repair"]),
+  customs: says(["customs", "clearance", "border"]),
+  congestion: says(["congest", "traffic", "jam", "queue", "backlog", "berth"]),
+};
+const claim = (cause) => ({ reports }) => {
   const report = reports.find((r) => r.value.delay_hours != null);
   if (!report) return unknown("The carrier has not reported a delay");
   if (!report.value.reason) return unknown("The carrier gave no reason", report);
-  const reason = report.value.reason.toLowerCase();
+  const reason = report.value.reason.toLowerCase().replace(/[_-]+/g, " ");
   const why = `The carrier's reason is "${report.value.reason}"`;
-  return words.some((word) => reason.includes(word)) ? yes(why, report) : no(why, report);
+  return MEANS[cause].test(reason) ? yes(why, report) : no(why, report);
 };
 
 const ALL = ["road", "sea", "air"];
@@ -169,8 +177,8 @@ module.exports = [
   { name: "schedule_too_short", question: "Was the timetable too tight from the start?", modes: ["road"], read: scheduleTooShort },
   { name: "fault_reported", question: "Did the carrier report a fault?", modes: ALL, look: "after", read: incident("vehicle_fault", "fault") },
   { name: "traffic_reported", question: "Did the carrier report a traffic incident?", modes: ["road"], look: "after", read: incident("traffic_incident", "traffic incident") },
-  { name: "claims_weather", question: "Does the carrier blame the weather?", modes: ALL, look: "last", read: claim(["weather", "storm", "monsoon", "fog", "snow"]) },
-  { name: "claims_breakdown", question: "Does the carrier blame a breakdown?", modes: ALL, look: "last", read: claim(["breakdown", "mechanical", "engine", "fault"]) },
-  { name: "claims_customs", question: "Does the carrier blame customs?", modes: ALL, look: "last", read: claim(["customs"]) },
-  { name: "claims_congestion", question: "Does the carrier blame congestion?", modes: ALL, look: "last", read: claim(["congestion", "traffic"]) },
+  { name: "claims_weather", question: "Does the carrier blame the weather?", modes: ALL, look: "last", read: claim("weather") },
+  { name: "claims_breakdown", question: "Does the carrier blame a breakdown?", modes: ALL, look: "last", read: claim("breakdown") },
+  { name: "claims_customs", question: "Does the carrier blame customs?", modes: ALL, look: "last", read: claim("customs") },
+  { name: "claims_congestion", question: "Does the carrier blame congestion?", modes: ALL, look: "last", read: claim("congestion") },
 ];

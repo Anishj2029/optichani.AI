@@ -150,7 +150,7 @@ app.get("/status", (req, res) => {
 });
 
 // Root ping so Render health check passes
-app.get("/", (req, res) => res.send("BlameChain backend running"));
+app.get("/", (req, res) => res.send("OptiChain backend running"));
 
 // --- Scripted demo ---
 function stopDemoScript() {
@@ -187,7 +187,7 @@ if (require.main === module) {
   checkSecrets();
   connectDB().then(() => pipeline.start());
   app.listen(PORT, () => {
-    console.log(`\n✓ BlameChain backend running on port ${PORT}`);
+    console.log(`\n✓ OptiChain backend running on port ${PORT}`);
     console.log(`  SSE stream:   GET  /events`);
     console.log(`  Manual hook:  POST /webhook`);
     console.log(`  Reset demo:   POST /reset`);

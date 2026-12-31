@@ -1,9 +1,10 @@
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
-const { spawnSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const dotenv = require("dotenv");
+const mongoose = require("mongoose");
 const { fillSecrets } = require("../scripts/setup");
 
 const example = fs.readFileSync(path.join(__dirname, "../.env.example"), "utf8");
@@ -51,5 +52,23 @@ describe("starting the server", () => {
       assert.equal(status, 1);
       assert.match(stderr, /npm run setup/);
     });
+  }
+});
+
+test("npm run seed -- --if-empty leaves existing data alone", async () => {
+  const uri = `${process.env.TEST_MONGO_URI || "mongodb://127.0.0.1:27017"}/optichain_test_seed_${process.pid}`;
+  const seed = (...args) =>
+    execFileSync("node", ["seed.js", ...args], { cwd: path.join(__dirname, ".."), env: { ...process.env, MONGO_URI: uri }, encoding: "utf8" });
+  const db = await mongoose.createConnection(uri).asPromise();
+  try {
+    assert.match(seed("--if-empty"), /5 shipments/);
+    await db.collection("shipments").updateOne({ shipmentId: "SH-001" }, { $set: { title: "Mine" } });
+    assert.match(seed("--if-empty"), /already/);
+    assert.equal((await db.collection("shipments").findOne({ shipmentId: "SH-001" })).title, "Mine");
+    assert.match(seed(), /5 shipments/);
+    assert.notEqual((await db.collection("shipments").findOne({ shipmentId: "SH-001" })).title, "Mine");
+  } finally {
+    await db.dropDatabase();
+    await db.close();
   }
 });

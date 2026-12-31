@@ -94,7 +94,7 @@ used.
 | `fault_reported`, `traffic_reported` | All, road | The carrier reported one in the last day | Never: not reported is unknown |
 | `claims_weather`, `_breakdown`, `_customs`, `_congestion` | All | The carrier gives this reason | The carrier gives another reason |
 
-- The limits, each with its reason, are in `signals/limits.js`. They are starting values, checked in Phase 8.
+- The limits, each with its reason, are in `signals/limits.js`. `accuracy/realStorms.js` checks the weather ones against real storms.
 - Signals are worked out from the evidence whenever they are read, and are not stored. A gap that is filled
   therefore changes them by itself. Phase 6 saves the ones each result used.
 - An estimated position is good enough for a truck, but not for a ship at sea.
@@ -229,7 +229,7 @@ leg is delayed.
   unreported.
 - What a carrier reported is never changed. What the engine found is taken back if the goods catch up.
 
-Starting weights, to be checked in Phase 8:
+Starting weights. They are estimates: nothing measures yet how good the score is.
 
 | Factor | Weight |
 | --- | --- |
@@ -294,17 +294,35 @@ uses the same count, without the shipment that is being scored.
 
 ## Phase 8: accuracy tests and demo
 
-- [ ] Write labelled delay scenarios separately from the engine's probability tables, so the test is fair
-- [ ] Measure how often the engine finds the right cause, compared with believing the carrier
-- [ ] Repeat with each source switched off, to show how accuracy falls
-- [ ] Check calibration: answers given at 70% should be right about 70% of the time
-- [ ] Add a browser test covering login, delay, risk, cause and scorecard
-- [ ] Prepare a one-command setup with Docker Compose
-- [ ] Write the demo script, record a backup video and rehearse twice
-- [ ] Finish the architecture diagram and API reference
+- [x] Write labelled delay scenarios separately from the engine's probability tables, so the test is fair
+- [x] Measure how often the engine finds the right cause, compared with believing the carrier
+- [x] Repeat with each source switched off, to show how accuracy falls
+- [x] Check calibration: answers given at 70% should be right about 70% of the time
+- [x] Check the weather limits against real storms
+- [x] Add a browser test covering login, delay, risk, cause and scorecard
+- [x] Prepare a one-command setup with Docker Compose
+- [x] Write the demo script, record a backup video and rehearse twice
+- [x] Finish the architecture diagram and API reference
+
+The results are in [docs/ACCURACY.md](docs/ACCURACY.md). In short: on 1800 simulated delays, the engine is right in 86%
+of the causes it names, against 71% for the carriers' own reasons. It names one in about a third of the delays.
+
+The real storms changed one number in the tables. Weather services miss about one storm in four, so clear skies alone
+no longer name a breakdown against the carrier's word. Case 2 of Phase 6 now needs one more sign, such as a fault message.
+
+The rehearsals are done by a browser that follows [docs/DEMO.md](docs/DEMO.md). Practise it yourself as well.
 
 **Done when** two full rehearsals in a row finish without a fault, and the accuracy figures can be reproduced
 with one command.
+
+## After Phase 8
+
+None of this is planned yet. In order of how much it would add:
+
+1. Compare the engine with real delays whose cause is known, and set the tables from them
+2. Close sign-up, and give each company its own data, before the app goes online
+3. Better weather for fog and cloudbursts, such as airport observations. These are the storms that were missed
+4. Traces of the carrier's own mistakes, such as loading times. That is the engine's weakest cause
 
 ## If time runs short
 

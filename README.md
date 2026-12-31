@@ -4,12 +4,36 @@ A supply-chain monitoring dashboard for manufacturers. It shows shipments and de
 why a leg is late and how sure that is, and scores vendors from their deliveries.
 
 The project is in development. Shipments and vendors are sample data for now, stored in MongoDB.
-[PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is real and what is simulated, and
-[ROADMAP.md](ROADMAP.md) has the plan.
 
-## Set up
+| Read this | For |
+| --- | --- |
+| [docs/DEMO.md](docs/DEMO.md) | The demo, step by step |
+| [docs/ACCURACY.md](docs/ACCURACY.md) | How often it is right about a cause, and how far to trust that |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the parts fit together |
+| [docs/API.md](docs/API.md) | Every route, and how carriers send events |
+| [ROADMAP.md](ROADMAP.md) | The plan, and the reasons behind the design |
+| [PROJECT_STATUS.md](PROJECT_STATUS.md) | The audit that the project started from, and what changed since |
 
-You need:
+## Start it with one command
+
+With [Docker](https://www.docker.com/):
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:5173>, choose **Sign up** and create an account. The data is kept when you stop it. Put
+`docker compose exec backend` before the commands below that start with `npm run`, such as:
+
+```bash
+docker compose exec backend npm run set-role -- you@example.com Admin
+```
+
+`docker compose down --volumes` removes everything, including your accounts.
+
+## Set it up without Docker
+
+Do this to work on the code. You need:
 
 - Node.js 22.22.2 or newer (`node -v` shows yours)
 - MongoDB, by any one of these:
@@ -139,13 +163,22 @@ npm run pipeline -- cause SH-003      # not enough evidence, because the weather
 npm run pipeline -- outage open-meteo off
 ```
 
-The weather service is tried again after a minute or two. If the weather was normal, the answer changes to
-"breakdown". Earlier answers are kept.
+The weather service is tried again after a minute or two. If the weather was normal, a storm is no longer likely, and a
+breakdown is. That is still not enough to name it, because weather services miss about one storm in four. A message from
+the truck settles it:
+
+```bash
+npm run send-fault -- SH-003 SH-003-L1 "Gearbox failure"
+```
+
+Earlier answers are kept. **Why late?** shows them all.
 
 The probabilities, with a reason for each, are in `backend/pipeline/engines/rootCause/tables.js`. They are
 estimates: the sample data has too few past delays to learn from.
 
 The suggestion for each cause is in `actions.js` in the same folder.
+
+`npm run accuracy` measures how often the engine is right. [docs/ACCURACY.md](docs/ACCURACY.md) has the results.
 
 ### Vendor scores
 
@@ -207,60 +240,18 @@ government lists into `backend/pipeline/sources/officialHolidays.json`. Add Indi
 
 Roles are changed only with `npm run set-role`, by someone with access to the server.
 
-## API
-
-| Route | Who can call it | What it does |
-| --- | --- | --- |
-| `POST /api/auth/register`, `/login` | Anyone | Creates an account or signs in. Returns a token that lasts 30 days |
-| `GET /api/auth/profile` | Signed in | Your name, email and role |
-| `GET /api/shipments`, `/api/shipments/:id` | Signed in | All shipments with their legs, or one |
-| `GET /api/vendors` | Signed in | The score of every vendor. Filters: `days` (180 unless given), `type=road`, `sea` or `air` |
-| `GET /api/vendors/:id/legs` | Signed in | The deliveries behind a score, newest first. Takes the same filters, and `outcome=late`, `on_time` or `late_now`, `cause`, `origin`, `destination`, `from`, `to`, `limit`, `skip` |
-| `GET /api/events` | Signed in | Events, newest first. Filters: `shipment_id`, `kind=delay`, `limit` (1 to 200, default 50) |
-| `GET /api/evidence` | Signed in | Evidence, newest first. Filters: `shipment_id`, `leg_id`, `status`, `ids`, `limit` |
-| `GET /api/signals` | Signed in | The signals of one leg. Needs `shipment_id` and `leg_id`. `time` picks a moment other than the last report |
-| `GET /api/causes` | Signed in | Every version of the causes found, with the evidence and a suggestion, newest first. Filters: `shipment_id`, `leg_id`, `limit`. The newest also comes with each leg, in short |
-| `GET /api/risk` | Signed in | Every version of the risk scores, newest first. Filters: `shipment_id`, `limit`. The newest also comes with each shipment |
-| `GET /api/pipeline/log` | Signed in | What the pipeline did, newest first. Filters: `shipment_id`, `limit` |
-| `GET /api/pipeline/sources` | Signed in | Whether each source is working or blocked, its last problem, and how many facts it gave or still owes |
-| `POST /api/auth/stream-ticket` | Signed in | A ticket for the live feed. It works once, within 30 seconds |
-| `GET /events?ticket=...` | Ticket holder | Live feed of events |
-| `POST /webhook` | Carriers, with a signature | Saves an event and sends it to open dashboards |
-| `POST /reset` | Admin | Restores the sample records and restarts the demo. Other records are left alone |
-| `GET /status` | Anyone | Whether the backend is running and the database is connected |
-
-"Signed in" routes need the header `Authorization: Bearer <token>`. A missing or bad login answers 401, a
-role that is not allowed 403, and too many requests 429.
-
-### Sending events
-
-`POST /webhook` needs `shipment_id`. A delay also needs `leg_id` and `delay_hours`, and can have `reason`,
-`severity`, `message` and `downstream_legs_at_risk`. Send your own `eventId` if you might send an event
-twice: a repeat answers `"status": "duplicate"` and changes nothing. An unknown shipment or leg answers 404.
-
-An event without `delay_hours` needs an `eventType`, such as `gps_update` with a `location`. To report that a leg
-started or ended, send `leg_id` and `leg_status`, which is `departed` or `arrived`. Add `observedAt` if it
-happened earlier.
-
-Each request must be signed with `WEBHOOK_SECRET`:
-
-| Header | Value |
-| --- | --- |
-| `X-Webhook-Timestamp` | The time now, in seconds since 1970. It must be within 5 minutes of the server's clock |
-| `X-Webhook-Signature` | HMAC-SHA256 of `<timestamp>.<request body>`, in hex |
-
-`backend/services/webhookClient.js` is a working example.
-
 ## Tests
 
 ```bash
 cd backend && npm test
 cd frontend && npm run lint && npm test && npm run build
+cd e2e && npm ci && npx playwright install chromium && npm test    # the demo, in a real browser
 ```
 
-The backend tests need MongoDB running. They create their own databases, delete them afterwards and never
-use `MONGO_URI`. Set `TEST_MONGO_URI` if yours is not at `mongodb://127.0.0.1:27017`. No test uses
-the internet. GitHub runs the same checks on every pull request.
+The backend and browser tests need MongoDB running. They use their own databases, never `MONGO_URI`. Set
+`TEST_MONGO_URI` or `E2E_MONGO_URI` if yours is not at `mongodb://127.0.0.1:27017`. No test uses
+the internet. GitHub runs the same checks on every pull
+request, and starts the app with Docker.
 
 ## Common problems
 

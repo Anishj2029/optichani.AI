@@ -1,5 +1,5 @@
 // The limits that turn measurements into a yes or a no. They are starting values, taken from the
-// definitions named beside them. Phase 8 checks them against test cases.
+// definitions named beside them. accuracy/realStorms.js checks them against real storms.
 
 // A value at its limit counts as a yes. The weather covers the 7 hours up to the event.
 const WEATHER = {
@@ -11,6 +11,7 @@ const WEATHER = {
   ],
   sea: [
     { field: "max_wind_kmh", atLeast: 62, name: "wind", unit: "km/h", why: "Gale, Beaufort 8" },
+    { field: "max_gust_kmh", atLeast: 80, name: "gusts", unit: "km/h", why: "The Met Office also calls it a gale when gusts reach 43 knots" },
     { field: "min_visibility_m", atMost: 1000, name: "visibility", unit: "m", why: "The international definition of fog" },
   ],
   air: [

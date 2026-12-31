@@ -179,6 +179,17 @@ describe("what the carrier says", () => {
     assert.equal(blamed(says("port_congestion")), "weather:no breakdown:no customs:no congestion:yes");
     assert.equal(blamed(says("strike")), "weather:no breakdown:no customs:no congestion:no");
   });
+  test("everyday words are understood", () => {
+    const words = {
+      weather: ["Heavy rain", "FOG", "Cyclone warning", "flooded road", "strong winds", "black ice", "monsoon-delay"],
+      breakdown: ["Tyre burst", "flat tire", "Engine failure", "break down", "gearbox repair", "technical_fault"],
+      customs: ["clearance pending", "held at the border", "documents under review by customs"],
+      congestion: ["Heavy traffic", "traffic jam", "waiting for a berth", "long queue at the gate", "backlog in port"],
+    };
+    for (const [cause, list] of Object.entries(words)) for (const word of list) assert.match(blamed(says(word)), new RegExp(`${cause}:yes`), word);
+    // Words that only contain one of those
+    for (const word of ["train cancelled", "police check", "service stop", "entire crew ill", "window of delivery missed", "security check"]) assert.ok(!blamed(says(word)).includes("yes"), word);
+  });
   test("no delay, or no reason, is unknown", () => {
     const allUnknown = "weather:unknown breakdown:unknown customs:unknown congestion:unknown";
     assert.equal(blamed(), allUnknown);

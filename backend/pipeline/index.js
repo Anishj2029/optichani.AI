@@ -12,6 +12,7 @@ const {
 } = require("./evidence/evidenceStore");
 const { assessShipment } = require("./engines/risk");
 const { findCause } = require("./engines/rootCause");
+const { factsFromEvent } = require("./evidence/factsFromEvent");
 const { createGateway } = require("./gateway/gateway");
 const eventLog = require("./log/eventLog");
 const assessments = require("./results/assessments");
@@ -234,6 +235,42 @@ async function signalsFor({ shipmentId, legId, time }) {
   return { shipmentId, legId, time: moment, signals: readSignals({ leg, time: moment, evidence }) };
 }
 
+// Works out a cause without a database, a server or the internet, to measure how good the engine is.
+//   events           saved carrier events about one leg
+//   answers          stands in for the sources: { [name]: (request) => value }. A source without an
+//                    answer is one that is down: its facts stay missing
+async function explainOffline({ leg, delayedAt, events, answers }) {
+  const facts = new Map();
+  for (const event of events) {
+    for (const fact of factsFromEvent(event, leg, SOURCES)) if (!facts.has(fact.evidenceId)) facts.set(fact.evidenceId, fact);
+  }
+  for (const fact of facts.values()) {
+    if (fact.status !== "waiting" || !answers[fact.source]) continue;
+    try {
+      Object.assign(fact, { status: "ok", value: await answers[fact.source](fact.request) });
+    } catch (error) {
+      Object.assign(fact, { status: "unavailable", problem: error.message });
+    }
+  }
+  return findCause({ leg, signals: readSignalsAround({ leg, delayedAt, evidence: [...facts.values()] }) });
+}
+
+// The holiday sources as `answers` for the function above. They need no internet
+const holidayAnswers = Object.fromEntries(
+  [recorded(nagerHolidays), officialHolidays].map((source) => [source.name, (request) => source.fetch(request, {})])
+);
+
+// Whether the weather or the sea counts as bad in the answers of the weather services: yes, no or unknown
+const judgeWeather = ({ mode, weather, sea }) => {
+  const place = { latitude: 0, longitude: 0, basis: "reported" };
+  const time = new Date(0);
+  const leg = { type: mode, originLocation: { latitude: 0, longitude: 0 }, destinationLocation: { latitude: 9, longitude: 9 } };
+  const fact = (kind, value) => ({ kind, value, status: "ok", evidenceId: kind, observedFor: { time, ...place } });
+  const evidence = [fact("weather", openMeteoWeather.read(weather, { time })), ...(sea ? [fact("sea_state", openMeteoMarine.read(sea))] : [])];
+  const signals = readSignals({ leg, time, evidence }).filter((s) => ["bad_weather", "rough_sea"].includes(s.name));
+  return signals.find((s) => s.state === "yes") ?? signals.find((s) => s.state === "unknown") ?? signals[0];
+};
+
 async function forgetShipments(shipmentIds) {
   await forgetEvidence(shipmentIds);
   await assessments.forget(shipmentIds);
@@ -242,6 +279,9 @@ async function forgetShipments(shipmentIds) {
 
 module.exports = {
   createPipeline,
+  explainOffline,
+  holidayAnswers,
+  judgeWeather,
   signalsFor,
   distanceKm,
   hasBothEnds,
