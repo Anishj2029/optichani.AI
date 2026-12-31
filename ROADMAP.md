@@ -3,7 +3,7 @@
 The project is built around one goal: working out **why** a shipment is late, and how sure we are.
 
 Phases 0 to 2 finished on 31 December 2026, a month early. That time goes to the root cause engine. The
-dates below are latest targets and assume no fixed submission deadline.
+dates below are targets, not deadlines: this is an ongoing project with no submission date.
 
 | Phase | Dates (2027) | Result |
 | --- | --- | --- |
@@ -285,7 +285,7 @@ Keep the accuracy tests in Phase 8. They are the strongest evidence in the final
 
 ## Open decisions
 
-- [ ] College submission date
+- [x] Submission date: there is none. This is an ongoing project
 - [ ] Whether to remove Gemini in Phase 7, as planned here
 - [ ] What a Logistics Manager can do that an Operations User cannot
 - [ ] Which repository is official: `optichani.AI` or `OptiChain-AI`
