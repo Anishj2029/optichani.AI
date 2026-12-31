@@ -55,6 +55,9 @@ async function saveOnce(document) {
   }
 }
 
+// A sender's clock can run ahead
+const happenedAt = (event) => new Date(Math.min(event.observedAt, event.receivedAt));
+
 // Sets fixed values, so applying the same event twice gives the same result.
 function applyDelay(event) {
   return Shipment.updateOne(
@@ -65,6 +68,7 @@ function applyDelay(event) {
         "legs.$[late].status": "delayed",
         "legs.$[late].statusFrom": "carrier",
         "legs.$[late].delayHours": event.delayHours,
+        "legs.$[late].delayedAt": happenedAt(event),
         // null clears what an earlier delay left behind
         "legs.$[late].reason": event.reason ?? null,
         "legs.$[late].delayMessage": event.message ?? null,
@@ -89,7 +93,7 @@ function applyDelay(event) {
 function applyLegStatus(event, shipment) {
   const index = shipment.legs.findIndex((l) => l.legId === event.legId);
   const leg = shipment.legs[index];
-  const at = new Date(Math.min(event.observedAt, event.receivedAt)); // a sender's clock can run ahead
+  const at = happenedAt(event);
 
   const change = {};
   if (event.legStatus === "departed") {

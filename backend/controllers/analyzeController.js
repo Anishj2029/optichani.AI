@@ -1,37 +1,39 @@
+const Shipment = require("../models/Shipment");
+const Vendor = require("../models/Vendor");
 const geminiService = require("../services/geminiService");
+const { toApiShipment, toApiVendor } = require("../services/serializers");
 
+const readVendors = async () => (await Vendor.find().sort({ vendorId: 1 }).lean()).map(toApiVendor);
+
+function answerError(res, name, error) {
+  console.error(`[${name}] error:`, error.message);
+  if (error.message.includes("GEMINI_API_KEY is not configured")) {
+    return res.status(503).json({ error: "Service unavailable: Missing AI configuration" });
+  }
+  res.status(500).json({ error: error.message || "The analysis failed" });
+}
+
+// Takes only the ID of the shipment and of the leg. What the model gets to see comes from the
+// database, so a browser cannot make up a delay.
 const analyzeShipmentBlame = async (req, res) => {
   try {
-    const { shipment, leg, vendors } = req.body;
-    if (!shipment || !leg || !vendors) {
-      return res.status(400).json({ error: "Missing required data: shipment, leg, or vendors" });
-    }
-    const result = await geminiService.runBlameTrace({ shipment, leg, vendors });
-    res.json(result);
+    const legId = req.body?.leg_id;
+    if (typeof legId !== "string") return res.status(400).json({ error: "leg_id is required" });
+    const found = await Shipment.findOne({ shipmentId: req.params.id }).lean();
+    const shipment = found && toApiShipment(found);
+    const leg = shipment?.legs.find((l) => l.leg_id === legId);
+    if (!leg) return res.status(404).json({ error: `Unknown leg: ${req.params.id}, ${legId}` });
+    res.json(await geminiService.runBlameTrace({ shipment, leg, vendors: await readVendors() }));
   } catch (error) {
-    console.error("[analyzeShipmentBlame] error:", error.message);
-    // Explicitly handle configuration error to return 503 Service Unavailable
-    if (error.message.includes("GEMINI_API_KEY is not configured")) {
-      return res.status(503).json({ error: "Service unavailable: Missing AI configuration" });
-    }
-    res.status(500).json({ error: error.message || "Failed to analyze blame" });
+    answerError(res, "analyzeShipmentBlame", error);
   }
 };
 
 const analyzeVendors = async (req, res) => {
   try {
-    const { vendors } = req.body;
-    if (!vendors || !Array.isArray(vendors)) {
-      return res.status(400).json({ error: "Missing or invalid vendors data" });
-    }
-    const result = await geminiService.runVendorAnalysis(vendors);
-    res.json(result);
+    res.json(await geminiService.runVendorAnalysis(await readVendors()));
   } catch (error) {
-    console.error("[analyzeVendors] error:", error.message);
-    if (error.message.includes("GEMINI_API_KEY is not configured")) {
-      return res.status(503).json({ error: "Service unavailable: Missing AI configuration" });
-    }
-    res.status(500).json({ error: error.message || "Failed to analyze vendors" });
+    answerError(res, "analyzeVendors", error);
   }
 };
 

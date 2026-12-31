@@ -3,12 +3,13 @@
 //   npm run pipeline -- evidence [shipment]
 //   npm run pipeline -- signals [shipment]
 //   npm run pipeline -- risk [shipment]
+//   npm run pipeline -- cause [shipment]
 //   npm run pipeline -- outage open-meteo on
 //   npm run pipeline -- outage open-meteo off
 const mongoose = require("mongoose");
 const path = require("path");
 const Shipment = require("../models/Shipment");
-const { logEntry, readAssessments, readEvidence, readLog, setOutage, signalsFor, sourceNames } = require("../pipeline");
+const { logEntry, readAssessments, readCauses, readEvidence, readLog, setOutage, signalsFor, sourceNames } = require("../pipeline");
 
 require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
@@ -17,6 +18,7 @@ const USAGE = `Usage:
   npm run pipeline -- evidence [shipment]
   npm run pipeline -- signals [shipment]
   npm run pipeline -- risk [shipment]
+  npm run pipeline -- cause [shipment]
   npm run pipeline -- outage <source> on|off     Sources: ${sourceNames.join(", ")}`;
 
 const clock = (date) => new Date(date).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "medium" });
@@ -65,6 +67,20 @@ const commands = {
     for (const l of newest.arrivals) console.log(`  ${l.legId}  ${l.delayHours === null ? "unknown" : `${l.delayHours} h (${l.basis})`}`);
     if (older.length) console.log("\nEarlier scores");
     for (const a of older) console.log(`  ${clock(a.at)}  ${inWords(a)}`);
+  },
+
+  // The newest answer for each late leg, and the ones before it
+  async cause([shipmentId]) {
+    const all = await readCauses({ shipmentId, limit: 200 });
+    if (all.length === 0) return console.log("No delay has been looked at yet.");
+    for (const legId of [...new Set(all.map((r) => r.legId))].sort()) {
+      const [newest, ...older] = all.filter((r) => r.legId === legId);
+      const percent = (p) => `${Math.round(p * 100)}%`;
+      console.log(`\n${legId}, delayed at ${clock(newest.delayedAt)}`);
+      for (const line of newest.explanation) console.log(`  ${line}`);
+      console.log(`\n  ${newest.causes.map((c) => `${c.label} ${percent(c.probability)}`).join(", ")}`);
+      for (const r of older) console.log(`  ${clock(r.at)}  before: ${r.name ?? "not enough evidence"}, ${r.causes[0].label} ${percent(r.probability)}`);
+    }
   },
 
   async outage([source, state]) {

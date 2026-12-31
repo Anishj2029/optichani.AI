@@ -1,15 +1,21 @@
 const mongoose = require("mongoose");
+const { hoursBetween } = require("../shared/time");
+
+const LATE_ARRIVAL_HOURS = 1;
+const inHalfHours = (hours) => Math.round(hours * 2) / 2; // it is an estimate
 
 // Turns the engine's answer into statuses on the shipment. What a carrier reported is left alone:
 // the engine changes only legs that are fine, and legs whose status it set itself.
-function legChange(leg, arrival) {
+function legChange(leg, arrival, foundAt) {
   const isOurs = leg.statusFrom === "movement";
   if (leg.status === "completed" || (["delayed", "at_risk"].includes(leg.status) && !isOurs)) return null;
 
   if (arrival.isDelayed) {
-    const delayHours = Math.round(arrival.delayHours * 2) / 2; // to half an hour: it is an estimate
+    const delayHours = inHalfHours(arrival.delayHours);
     return {
       status: "delayed", statusFrom: "movement", delayHours,
+      // The first moment stays, because that is where the cause is to be found
+      ...(!(isOurs && leg.delayedAt) && { delayedAt: foundAt }),
       delayMessage: `Found from its movement: about ${delayHours} hours late. The carrier has not reported a delay.`,
     };
   }
@@ -23,19 +29,26 @@ const MESSAGES = {
   cleared: (leg) => ["delay.cleared", `${leg.legId} is no longer expected to be late`],
 };
 
-const CLEARED = { statusFrom: "", delayHours: "", delayMessage: "" };
+const update = (shipment, set, unset = {}) =>
+  mongoose.model("Shipment").updateOne(
+    { shipmentId: shipment.shipmentId },
+    { $set: set, ...(Object.keys(unset).length && { $unset: unset }) }
+  );
 
-// Returns { changes, changed }: the entries for the log, and whether anything is different now
-async function applyToShipment(shipment, assessment, newVersion) {
+// Returns { changes, changed }: the entries for the log, and whether anything is different now.
+// `progress` tells for each leg ID how far it has got.
+async function applyToShipment(shipment, assessment, progress, newVersion) {
   const set = {};
   const unset = {};
   const changes = [];
   const statuses = shipment.legs.map((leg, i) => {
-    const change = legChange(leg, assessment.arrivals[i]);
+    const change = legChange(leg, assessment.arrivals[i], progress[leg.legId]?.at);
     if (!change) return leg.status;
-    for (const field of ["status", "statusFrom", "delayHours", "delayMessage"]) {
-      if (change[field] !== undefined && change[field] !== leg[field]) set[`legs.${i}.${field}`] = change[field];
-      else if (change[field] === undefined && field in CLEARED && leg[field] != null) unset[`legs.${i}.${field}`] = "";
+    for (const [field, value] of Object.entries(change)) if (value !== leg[field]) set[`legs.${i}.${field}`] = value;
+    if (change.status !== "delayed") {
+      for (const field of ["statusFrom", "delayHours", "delayMessage", "delayedAt", "cause"]) {
+        if (!(field in change) && leg[field] != null) unset[`legs.${i}.${field}`] = "";
+      }
     }
     if (change.status !== leg.status) {
       const [type, message] = (MESSAGES[change.status] ?? MESSAGES.cleared)(leg, change.delayHours);
@@ -50,13 +63,45 @@ async function applyToShipment(shipment, assessment, newVersion) {
   if (newVersion) set.risk = newVersion;
 
   const changed = Object.keys(set).length + Object.keys(unset).length > 0;
-  if (changed) {
-    await mongoose.model("Shipment").updateOne(
-      { shipmentId: shipment.shipmentId },
-      { $set: set, ...(Object.keys(unset).length && { $unset: unset }) }
-    );
-  }
+  if (changed) await update(shipment, set, unset);
   return { changes, changed };
 }
 
-module.exports = { applyToShipment };
+// A leg that arrived late without anyone noticing is a delay too, and its cause is worth finding.
+// Returns the entries for the log.
+async function noteLateArrivals(shipment) {
+  const set = {};
+  const changes = [];
+  shipment.legs.forEach((leg, i) => {
+    if (leg.status !== "completed" || leg.delayHours != null || !leg.actualETA || !leg.promisedETA) return;
+    const late = hoursBetween(leg.promisedETA, leg.actualETA);
+    if (late < LATE_ARRIVAL_HOURS) return;
+    const delayHours = inHalfHours(late);
+    set[`legs.${i}.statusFrom`] = "movement";
+    set[`legs.${i}.delayHours`] = delayHours;
+    set[`legs.${i}.delayedAt`] = leg.actualETA;
+    set[`legs.${i}.delayMessage`] = `Arrived about ${delayHours} hours late. The carrier has not reported a delay.`;
+    changes.push({ type: "delay.detected", message: `${leg.legId} arrived about ${delayHours} hours late`, legId: leg.legId });
+  });
+  if (changes.length) await update(shipment, set);
+  return changes;
+}
+
+// Copies the newest cause to its leg, in short
+const noteCause = (shipment, legId, result) =>
+  mongoose.model("Shipment").updateOne(
+    { shipmentId: shipment.shipmentId, "legs.legId": legId },
+    {
+      $set: {
+        "legs.$.cause": {
+          version: result.version,
+          name: result.name,
+          label: result.causes[0].label,
+          probability: result.probability,
+          explanation: result.explanation,
+        },
+      },
+    }
+  );
+
+module.exports = { applyToShipment, noteCause, noteLateArrivals };

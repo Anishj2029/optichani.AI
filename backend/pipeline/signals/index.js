@@ -1,4 +1,5 @@
 const signals = require("./signals");
+const { signalsAround, WINDOW_HOURS } = require("./around");
 const { progressOf } = require("./progress");
 const { situationOf } = require("./situation");
 
@@ -24,4 +25,9 @@ function readProgress({ leg, time, evidence }) {
   return problem ? null : { ...progress, evidenceId: report.evidenceId };
 }
 
-module.exports = { readProgress, readSignals };
+// The signals that matter for the cause of a delay, from around the moment it began
+function readSignalsAround({ leg, delayedAt, evidence }) {
+  return signalsAround({ evidence, delayedAt, readAt: (time) => readSignals({ leg, time, evidence }) });
+}
+
+module.exports = { WINDOW_HOURS, readProgress, readSignals, readSignalsAround };

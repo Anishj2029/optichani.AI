@@ -66,8 +66,11 @@ const FACTORS = [
   { name: "later_legs", label: "Effect on later legs", read: laterLegsFactor },
 ];
 
-// The leg the goods are on now, or else the next one. -1 if every leg is finished.
-function currentLeg(legs) {
+// The leg to judge: the one that is most delayed, or else the one the goods are on now, or else the
+// next one. -1 if every leg is finished.
+function legToJudge(legs, arrivals) {
+  const worst = arrivals.reduce((w, a, i) => (a.isDelayed && !(arrivals[w]?.delayHours >= a.delayHours) ? i : w), -1);
+  if (worst >= 0) return worst;
   const underWay = legs.findLastIndex((l) => l.status !== "completed" && l.departedAt);
   return underWay >= 0 ? underWay : legs.findIndex((l) => l.status !== "completed");
 }
@@ -76,10 +79,12 @@ function currentLeg(legs) {
 function score(situation) {
   const read = FACTORS.map(({ name, label, read }) => ({ name, label, weight: WEIGHTS[name], ...read(situation) }));
   const weightKnown = read.reduce((sum, f) => sum + (f.value === null ? 0 : f.weight), 0);
-  const factors = read.map((f) => ({ ...f, points: f.value === null ? null : round((100 * f.weight * f.value) / weightKnown) }));
-  if (weightKnown < WEIGHT_NEEDED) return { score: null, level: null, weightKnown, factors };
+  const isEnough = weightKnown >= WEIGHT_NEEDED;
+  const scale = isEnough ? 100 / weightKnown : 1;
+  const factors = read.map((f) => ({ ...f, points: f.value === null ? null : round(f.weight * f.value * scale) }));
+  if (!isEnough) return { score: null, level: null, weightKnown, factors };
 
-  const total = Math.round(read.reduce((sum, f) => sum + f.weight * (f.value ?? 0), 0) * (100 / weightKnown));
+  const total = Math.round(read.reduce((sum, f) => sum + f.weight * (f.value ?? 0), 0) * scale);
   return { score: total, level: total >= HIGH ? "high" : total >= MEDIUM ? "medium" : "low", weightKnown, factors };
 }
 
@@ -89,9 +94,9 @@ function score(situation) {
 //   vendors   for each vendor ID, its history
 //   now       used only to see whether a leg is overdue
 function assessShipment({ legs, progress = {}, signals = {}, vendors = {}, now }) {
-  const index = currentLeg(legs);
-  if (index < 0) return null;
   const arrivals = expectedArrivals({ legs, progress, now });
+  const index = legToJudge(legs, arrivals);
+  if (index < 0) return null;
   const leg = legs[index];
   return {
     legId: leg.legId,
@@ -107,4 +112,4 @@ function assessShipment({ legs, progress = {}, signals = {}, vendors = {}, now }
   };
 }
 
-module.exports = { assessShipment, currentLeg };
+module.exports = { assessShipment };

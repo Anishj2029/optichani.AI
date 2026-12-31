@@ -27,7 +27,7 @@ test("password guessing is stopped after 10 failures, and successful logins do n
 
 test("AI analysis is limited for each user separately", async () => {
   const [one, two] = [await server.signIn("Operations User"), await server.signIn("Operations User")];
-  const analyse = (token) => () => server.post("/api/analyze/vendors", {}, { token });
+  const analyse = (token) => () => server.post("/api/analyze/shipments/SH-001/analyze", {}, { token });
   const first = await statuses(31, analyse(one.token));
   assert.deepEqual([first.filter((s) => s === 400).length, first.at(-1)], [30, 429]);
   assert.equal((await analyse(two.token)()).status, 400);

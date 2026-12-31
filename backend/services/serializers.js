@@ -26,6 +26,29 @@ const toApiRisk = (r) => ({
   delivery_delay_hours: r.deliveryDelayHours,
 });
 
+const toApiCause = (r) => ({
+  shipment_id: r.shipmentId,
+  leg_id: r.legId,
+  version: r.version,
+  at: r.at,
+  delayed_at: r.delayedAt,
+  name: r.name, // null when there is not enough evidence
+  probability: r.probability,
+  causes: r.causes,
+  evidence: r.evidence.map((e) => ({
+    name: e.name,
+    value: e.value,
+    source: e.source,
+    statement: e.statement,
+    why: e.why,
+    factor: Math.round(e.factor * 100) / 100,
+    effect: e.effect, // for | against | neutral
+    evidence_ids: e.evidenceIds,
+  })),
+  unknown: r.unknown,
+  explanation: r.explanation,
+});
+
 const toApiShipment = (s) => ({
   id: s.shipmentId,
   title: s.title,
@@ -52,6 +75,8 @@ const toApiShipment = (s) => ({
     reason: l.reason,
     delay_message: l.delayMessage,
     severity: l.severity,
+    delayed_at: l.delayedAt,
+    cause: l.cause ?? null, // in short. /api/causes has the evidence
     notes: l.notes,
   })),
 });
@@ -159,4 +184,4 @@ const toApiSource = (s) => ({
   waiting: s.waiting, // facts still to be fetched
 });
 
-module.exports = { toApiRisk, toApiShipment, toApiVendor, toApiEvent, toApiEvidence, toApiSignals, toApiLogEntry, toApiSource };
+module.exports = { toApiCause, toApiRisk, toApiShipment, toApiVendor, toApiEvent, toApiEvidence, toApiSignals, toApiLogEntry, toApiSource };

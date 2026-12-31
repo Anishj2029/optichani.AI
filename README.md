@@ -88,14 +88,15 @@ Every `VITE_` value ends up in the browser, so never put a secret in one.
 
 For every carrier event, the backend collects evidence in the background: what the carrier said, the weather
 in the hours before, waves for ships, the normal driving time for trucks, and public holidays where goods are
-waiting. It turns that into signals: questions answered with yes, no or unknown. From those it finds delays
-and scores the risk of each shipment, which the dashboard shows. The next phase adds the engine that works out
-the cause. To see each step, run this in `backend/`:
+waiting. It turns that into signals: questions answered with yes, no or unknown. From those it finds delays,
+scores the risk of each shipment and works out why a leg is late, which the dashboard shows. To see each step,
+run this in `backend/`:
 
 ```bash
 npm run simulate -- SH-004-L2 stopped # a ship that has not moved for 6 hours
 npm run pipeline -- signals SH-004    # what that means: yes, no or unknown, and why
 npm run pipeline -- risk SH-004       # the score, what it is made of, and how it developed
+npm run pipeline -- cause             # why each late leg is late, and what speaks for and against it
 npm run pipeline -- evidence          # what is known, waiting or unavailable
 npm run pipeline -- log               # everything that happened, in order
 npm run pipeline -- log SH-003        # the same for one shipment
@@ -122,6 +123,29 @@ carrier always stays as reported. One found by OptiChain is taken back if the go
 The score goes from 0 to 100: medium from 30, high from 60. Open a shipment to see what it is made of. When a
 factor is unknown, the others count for more. When less than half is known, there is no score. The weights and
 limits are in `backend/pipeline/engines/risk/settings.js`.
+
+### Causes
+
+For every late leg, the app works out how likely each cause is: weather, breakdown, customs, congestion, the
+carrier's own operations, or something else. It uses fixed probabilities and Bayes' theorem, not a language
+model. It names a cause only from 60%, and only when two independent sources point to it. One of them, other
+than the carrier, must do so clearly, so the carrier's word is never enough.
+
+To see it disagree with a carrier, start from `npm run seed`, then:
+
+```bash
+npm run pipeline -- outage open-meteo on
+npm run simulate -- SH-003-L1 stopped
+npm run send-delay -- SH-003 SH-003-L1 3 weather
+npm run pipeline -- cause SH-003      # not enough evidence, because the weather is unknown
+npm run pipeline -- outage open-meteo off
+```
+
+The weather service is tried again after a minute or two. If the weather was normal, the answer changes to
+"breakdown". Earlier answers are kept.
+
+The probabilities, with a reason for each, are in `backend/pipeline/engines/rootCause/tables.js`. They are
+estimates: the sample data has too few past delays to learn from.
 
 ### Without internet
 
@@ -178,10 +202,11 @@ Roles are changed only with `npm run set-role`, by someone with access to the se
 | `GET /api/events` | Signed in | Events, newest first. Filters: `shipment_id`, `kind=delay`, `limit` (1 to 200, default 50) |
 | `GET /api/evidence` | Signed in | Evidence, newest first. Filters: `shipment_id`, `leg_id`, `status`, `limit` |
 | `GET /api/signals` | Signed in | The signals of one leg. Needs `shipment_id` and `leg_id`. `time` picks a moment other than the last report |
+| `GET /api/causes` | Signed in | Every version of the causes found, with the evidence, newest first. Filters: `shipment_id`, `leg_id`, `limit`. The newest also comes with each leg, in short |
 | `GET /api/risk` | Signed in | Every version of the risk scores, newest first. Filters: `shipment_id`, `limit`. The newest also comes with each shipment |
 | `GET /api/pipeline/log` | Signed in | What the pipeline did, newest first. Filters: `shipment_id`, `limit` |
 | `GET /api/pipeline/sources` | Signed in | Whether each source is working or blocked, and how many facts wait for it |
-| `POST /api/analyze/...` | Signed in | AI analysis |
+| `POST /api/analyze/...` | Signed in | AI analysis. For a shipment, send only `leg_id`; the rest is read from the database |
 | `POST /api/auth/stream-ticket` | Signed in | A ticket for the live feed. It works once, within 30 seconds |
 | `GET /events?ticket=...` | Ticket holder | Live feed of events |
 | `POST /webhook` | Carriers, with a signature | Saves an event and sends it to open dashboards |

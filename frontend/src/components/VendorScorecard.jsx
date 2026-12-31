@@ -23,7 +23,7 @@ export default function VendorScorecard() {
     setAiResult(null);
     setAiError("");
     try {
-      const result = await runVendorAnalysis(vendors);
+      const result = await runVendorAnalysis();
       setAiResult(result);
       setAiStatus("done");
     } catch (err) {
