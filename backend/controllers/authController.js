@@ -1,6 +1,10 @@
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { issueTicket } = require("../services/streamTickets");
+
+const MIN_PASSWORD_LENGTH = 8;
+const DUPLICATE_KEY = 11000;
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -11,12 +15,15 @@ const generateToken = (id) => {
 // Rejects objects as well as blanks, so a request cannot pass a MongoDB query as a value.
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 
-const registerUser = async (req, res) => {
+const registerUser = async (req, res, next) => {
   // `role` is deliberately not read from the request: every new account gets the default role.
   const { name, email, password } = req.body;
 
   if (![name, email, password].every(isText)) {
     return res.status(400).json({ message: "Name, email and password are required" });
+  }
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({ message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters` });
   }
 
   try {
@@ -35,23 +42,21 @@ const registerUser = async (req, res) => {
       password: hashedPassword,
     });
 
-    if (user) {
-      res.status(201).json({
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        token: generateToken(user._id),
-      });
-    } else {
-      res.status(400).json({ message: "Invalid user data" });
-    }
+    res.status(201).json({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      token: generateToken(user._id),
+    });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    // Two sign-ups at the same moment: the database lets only one through
+    if (error.code === DUPLICATE_KEY) return res.status(400).json({ message: "User already exists" });
+    next(error);
   }
 };
 
-const loginUser = async (req, res) => {
+const loginUser = async (req, res, next) => {
   const { email, password } = req.body;
 
   if (![email, password].every(isText)) {
@@ -73,27 +78,15 @@ const loginUser = async (req, res) => {
       res.status(401).json({ message: "Invalid email or password" });
     }
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 };
 
-const getUserProfile = async (req, res) => {
-  try {
-    const user = await User.findById(req.user._id);
-
-    if (user) {
-      res.json({
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      });
-    } else {
-      res.status(404).json({ message: "User not found" });
-    }
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+const getUserProfile = (req, res) => {
+  const { _id, name, email, role } = req.user;
+  res.json({ _id, name, email, role });
 };
 
-module.exports = { registerUser, loginUser, getUserProfile };
+const createStreamTicket = (req, res) => res.json({ ticket: issueTicket() });
+
+module.exports = { registerUser, loginUser, getUserProfile, createStreamTicket };

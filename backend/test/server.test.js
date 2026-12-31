@@ -53,7 +53,7 @@ describe("sign-up and login", () => {
   test("sign-up ignores a role sent by the client", async () => {
     mock.method(User, "findOne", async () => null);
     const create = mock.method(User, "create", async (doc) => new User(doc));
-    const res = await post("/api/auth/register", { name: "A", email: "a@x.test", password: "pw", role: "Admin" });
+    const res = await post("/api/auth/register", { name: "A", email: "a@x.test", password: "long enough", role: "Admin" });
     assert.equal(res.status, 201);
     assert.equal((await res.json()).role, "Operations User");
     assert.equal("role" in create.mock.calls[0].arguments[0], false);
@@ -62,6 +62,19 @@ describe("sign-up and login", () => {
   test("sign-up without a password answers 400", async () => {
     const res = await post("/api/auth/register", { name: "A", email: "a@x.test" });
     assert.equal(res.status, 400);
+  });
+
+  test("sign-up needs a password of at least 8 characters", async () => {
+    const res = await post("/api/auth/register", { name: "A", email: "short@x.test", password: "1234567" });
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).message, /8 characters/);
+  });
+
+  test("two sign-ups at once with the same email create one account", async () => {
+    const body = { name: "A", email: "twice@x.test", password: "long enough" };
+    const statuses = (await Promise.all([1, 2, 3].map(() => post("/api/auth/register", body)))).map((r) => r.status);
+    assert.deepEqual(statuses.sort(), [201, 400, 400]);
+    assert.equal(await User.countDocuments({ email: "twice@x.test" }), 1);
   });
 
   test("login accepts only text, and never queries with anything else", async () => {

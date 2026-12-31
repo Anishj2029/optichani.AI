@@ -54,12 +54,12 @@ with all checks passing.
 
 ## Phase 2: secure access
 
-- [ ] Apply `protect` to the data, analysis and reset routes (bug 8)
-- [ ] Authenticate `/events`. `EventSource` cannot send an authorization header, so use a cookie or a short-lived ticket
-- [ ] Enforce roles, with reset limited to Admin
-- [ ] Require a signed key on `/webhook`
-- [ ] Add rate limits, and restrict CORS to the frontend's address
-- [ ] Check the token with `/api/auth/profile` when the app loads (bug 14)
+- [x] Apply `protect` to the data, analysis and reset routes (bug 8)
+- [x] Authenticate `/events`. `EventSource` cannot send an authorization header, so it uses a short-lived ticket
+- [x] Enforce roles, with reset limited to Admin
+- [x] Require a signed key on `/webhook`
+- [x] Add rate limits, and restrict CORS to the frontend's address
+- [x] Check the token with `/api/auth/profile` when the app loads (bug 14)
 
 **Done when** automated tests show every protected route refusing requests without a valid login or key.
 
@@ -154,4 +154,5 @@ Do not put the app online without the login checks and webhook key from Phase 2.
 - [ ] College submission date
 - [ ] Team size and weekly hours (the plan assumes 16 in total)
 - [ ] Which repository is official: `optichani.AI` or `OptiChain-AI`
-- [ ] Whether the app will be hosted online
+- [ ] Whether the app will be hosted online. If so, whether sign-up stays open to anyone
+- [ ] What a Logistics Manager can do that an Operations User cannot

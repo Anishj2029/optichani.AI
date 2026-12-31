@@ -3,18 +3,21 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import App from "./App";
-import { AppProvider } from "./context/AppContext";
 import { AuthProvider } from "./context/AuthContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 
 // Stands in for the browser's live connection, so a test can send events itself.
 class FakeEventSource {
   static last;
+  static opened = 0;
   constructor(url) {
     this.url = url;
     FakeEventSource.last = this;
+    FakeEventSource.opened++;
   }
-  close() {}
+  close() {
+    this.closed = true;
+  }
 }
 
 const shipment = (status, leg) => ({
@@ -39,10 +42,22 @@ const delay = (fields) => ({
 // What the backend has stored. A test changes this to stand for changes on the server.
 let stored;
 let analysis;
+let account; // the signed-in user as the server knows them; null = the login is not accepted
+let tickets;
 
-const answer = (body, ok = true) => ({ ok, status: ok ? 200 : 503, json: async () => body });
-const fakeFetch = async (url) => {
+const TOKEN = "valid-token";
+const answer = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+const fakeFetch = async (url, { headers = {}, body } = {}) => {
   const { pathname } = new URL(url);
+  if (pathname === "/api/auth/login") {
+    const { password } = JSON.parse(body);
+    if (password !== "right") return answer({ message: "Invalid email or password" }, 401);
+    account = { _id: "u1", name: "Test User", role: "Operations User" };
+    return answer({ ...account, token: TOKEN });
+  }
+  if (!account || headers.Authorization !== `Bearer ${TOKEN}`) return answer({ message: "Not authorized" }, 401);
+  if (pathname === "/api/auth/profile") return answer(account);
+  if (pathname === "/api/auth/stream-ticket") return answer({ ticket: `ticket-${++tickets}` });
   if (pathname === "/reset") {
     stored = { ...stored, shipments: [shipment("on_track")], events: [] };
     return answer({});
@@ -65,9 +80,7 @@ const openDashboard = () =>
       <StrictMode>
         <MemoryRouter>
           <AuthProvider>
-            <AppProvider>
-              <App />
-            </AppProvider>
+            <App />
           </AuthProvider>
         </MemoryRouter>
       </StrictMode>
@@ -75,7 +88,11 @@ const openDashboard = () =>
   );
 
 beforeEach(() => {
-  localStorage.setItem("userInfo", JSON.stringify({ name: "Test User", role: "Operations User" }));
+  account = { _id: "u1", name: "Test User", role: "Admin" };
+  tickets = 0;
+  FakeEventSource.last = undefined;
+  FakeEventSource.opened = 0;
+  localStorage.setItem("userInfo", JSON.stringify({ ...account, token: TOKEN }));
   vi.stubGlobal("EventSource", FakeEventSource);
   stored = { shipments: [shipment("on_track")], vendors: [], events: [] };
   vi.stubGlobal("fetch", vi.fn(fakeFetch));
@@ -111,26 +128,37 @@ test("the same event is listed once, and a GPS update is not listed", async () =
   expect(screen.getAllByText("+3h")).toHaveLength(1);
 });
 
-test("reconnecting picks up a delay that was missed", async () => {
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-  await openDashboard();
-  await act(async () => FakeEventSource.last.onopen());
-  act(() => FakeEventSource.last.onerror());
-  stored.shipments = [shipment("delayed", { delay_hours: 9 })];
-  stored.events = [delay({ delay_hours: 9 })];
-  expect(screen.queryByText("+9h")).toBeNull();
-  await act(async () => FakeEventSource.last.onopen());
-  expect(screen.getByText("+9h")).toBeTruthy();
+test("reconnecting uses a new ticket and picks up a delay that was missed", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await openDashboard();
+    const first = FakeEventSource.last;
+    await act(async () => first.onopen());
+    act(() => first.onerror());
+    expect(first.closed).toBe(true);
+    stored.shipments = [shipment("delayed", { delay_hours: 9 })];
+    stored.events = [delay({ delay_hours: 9 })];
+
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(FakeEventSource.last).not.toBe(first);
+    expect(FakeEventSource.last.url).not.toBe(first.url);
+    expect(screen.queryByText("+9h")).toBeNull();
+    await act(async () => FakeEventSource.last.onopen());
+    expect(screen.getByText("+9h")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a delay that arrives while data is loading is not lost", async () => {
   await openDashboard();
   const old = stored;
   let finish;
-  fetch.mockImplementation((url) =>
+  fetch.mockImplementation((url, options) =>
     url.endsWith("/api/shipments") && !finish
       ? new Promise((resolve) => (finish = () => resolve(answer(old.shipments))))
-      : fakeFetch(url)
+      : fakeFetch(url, options)
   );
   await act(async () => FakeEventSource.last.onopen());
   stored = { ...old, shipments: [shipment("delayed", { delay_hours: 3 })], events: [delay()] };
@@ -142,7 +170,7 @@ test("a delay that arrives while data is loading is not lost", async () => {
 test("the feed shows the state of the live connection", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   await openDashboard();
-  expect(FakeEventSource.last.url).toBe("http://localhost:3001/events");
+  expect(FakeEventSource.last.url).toMatch(/^http:\/\/localhost:3001\/events\?ticket=ticket-\d+$/);
   expect(screen.getByText("Connecting...")).toBeTruthy();
   await act(async () => FakeEventSource.last.onopen());
   expect(screen.getByText("Connected · Live")).toBeTruthy();
@@ -159,7 +187,7 @@ test("explains how to load the sample data when there is none", async () => {
 
 test("says when the data cannot be loaded, and Try again recovers", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  fetch.mockImplementation(async () => answer({}, false));
+  fetch.mockImplementation(async () => answer({}, 503));
   await openDashboard();
   expect(screen.getByText("Could not load your shipments")).toBeTruthy();
   fetch.mockImplementation(fakeFetch);
@@ -171,7 +199,7 @@ test("a failed load recovers by itself", async () => {
   vi.useFakeTimers();
   try {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    fetch.mockImplementation(async () => answer({}, false));
+    fetch.mockImplementation(async () => answer({}, 503));
     await openDashboard();
     expect(screen.getByText("Could not load your shipments")).toBeTruthy();
     fetch.mockImplementation(fakeFetch);
@@ -203,7 +231,7 @@ test("Reset Demo says so when the backend cannot be reached", async () => {
 });
 
 test("opening AI Analysis sends one request, and Retry sends another", async () => {
-  analysis = answer({ error: "Service unavailable" }, false);
+  analysis = answer({ error: "Service unavailable" }, 503);
   await openDashboard();
   await sendDelay({ reason: "weather" });
   await act(async () => fireEvent.click(screen.getByText("AI Analysis")));
@@ -211,6 +239,73 @@ test("opening AI Analysis sends one request, and Retry sends another", async () 
   expect(requests("/api/analyze")).toBe(1);
   await act(async () => fireEvent.click(screen.getByText("Retry")));
   expect(requests("/api/analyze")).toBe(2);
+});
+
+test("only an Admin sees Reset Demo, whatever the browser has stored", async () => {
+  account.role = "Operations User";
+  await openDashboard();
+  expect(screen.getByText("Operations User")).toBeTruthy();
+  expect(screen.queryByText("Reset Demo")).toBeNull();
+});
+
+const onLoginPage = () => screen.queryByText("Sign In") !== null;
+
+for (const [name, session] of [
+  ["made up", JSON.stringify({ name: "Forged", role: "Admin" })],
+  ["made up, with a token", JSON.stringify({ name: "Forged", role: "Admin", token: "forged" })],
+  ["damaged", "{not json"],
+]) {
+  test(`a stored login that is ${name} leads to the login page and is removed`, async () => {
+    localStorage.setItem("userInfo", session);
+    await openDashboard();
+    expect(onLoginPage()).toBe(true);
+    expect(localStorage.getItem("userInfo")).toBeNull();
+    expect(FakeEventSource.opened).toBe(0);
+  });
+}
+
+test("a login the server stops accepting ends the session and says why", async () => {
+  await openDashboard();
+  await act(async () => FakeEventSource.last.onopen());
+  expect(onLoginPage()).toBe(false);
+  account = null;
+  await act(async () => FakeEventSource.last.onopen());
+  expect(onLoginPage()).toBe(true);
+  expect(screen.getByText(/session has ended/)).toBeTruthy();
+  expect(FakeEventSource.last.closed).toBe(true);
+});
+
+test("a database outage does not sign anyone out", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  fetch.mockImplementation(async () => answer({}, 503));
+  await openDashboard();
+  expect(onLoginPage()).toBe(false);
+  expect(screen.getByText("Could not load your shipments")).toBeTruthy();
+  expect(JSON.parse(localStorage.getItem("userInfo")).token).toBe(TOKEN);
+});
+
+test("nothing is requested before login; signing in opens the dashboard, and logging out closes it", async () => {
+  localStorage.clear();
+  account = null;
+  await openDashboard();
+  expect(fetch).not.toHaveBeenCalled();
+
+  const signIn = async (password) => {
+    fireEvent.change(screen.getByPlaceholderText("you@company.com"), { target: { value: "a@x.test" } });
+    fireEvent.change(screen.getByPlaceholderText("••••••••"), { target: { value: password } });
+    await act(async () => fireEvent.click(screen.getByText("Sign In")));
+  };
+  await signIn("wrong");
+  expect(screen.getByText("Invalid email or password")).toBeTruthy();
+  await signIn("right");
+  expect(screen.getByText("Industrial Machinery")).toBeTruthy();
+
+  await act(async () => fireEvent.click(screen.getByText("Logout")));
+  expect(onLoginPage()).toBe(true);
+  expect(screen.queryByText(/session has ended/)).toBeNull();
+  expect(FakeEventSource.last.closed).toBe(true);
+  expect(localStorage.getItem("userInfo")).toBeNull();
 });
 
 test("a component that throws shows a message instead of a blank page", () => {

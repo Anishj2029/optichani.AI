@@ -9,7 +9,7 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const { login, register } = useAuth();
+  const { login, register, notice } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -44,6 +44,12 @@ export default function Login() {
           <h1 className="text-3xl font-bold tracking-tight">OptiChain.ai</h1>
           <p className="text-gray-400 mt-2 text-sm">Real-time supply-chain intelligence</p>
         </div>
+
+        {notice && !error && (
+          <div role="status" className="bg-amber-500/10 border border-amber-500/40 text-amber-300 px-4 py-3 rounded-lg mb-6 text-sm">
+            {notice}
+          </div>
+        )}
 
         {error && (
           <div className="bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-3 rounded-lg mb-6 text-sm">
@@ -85,6 +91,7 @@ export default function Login() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              minLength={isLogin ? undefined : 8}
               className="w-full bg-gray-950/50 border border-gray-800 rounded-lg px-4 py-2.5 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
               placeholder="••••••••"
             />

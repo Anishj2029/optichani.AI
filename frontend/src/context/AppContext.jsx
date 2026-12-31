@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from "react";
 import { BACKEND_URL } from "../config";
+import { api } from "../services/api";
 
 const AppContext = createContext();
 
 const RETRY_MS = 5000;
+const RECONNECT_MS = 3000;
 
 function reducer(state, action) {
   switch (action.type) {
@@ -65,12 +67,7 @@ const initialState = {
   loadStatus: "loading", // loading | ready | error
 };
 
-async function getJson(path) {
-  const res = await fetch(`${BACKEND_URL}${path}`);
-  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
-  return res.json();
-}
-
+// Wraps the signed-in part of the app, so it starts at login and is discarded at logout.
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [sseStatus, setSseStatus] = useState("connecting"); // connecting | live | error
@@ -90,9 +87,9 @@ export function AppProvider({ children }) {
       loadAgain.current = false;
       try {
         const [shipments, vendors, events] = await Promise.all([
-          getJson("/api/shipments"),
-          getJson("/api/vendors"),
-          getJson("/api/events?kind=delay"),
+          api("/api/shipments"),
+          api("/api/vendors"),
+          api("/api/events?kind=delay"),
         ]);
         dispatch({ type: "LOADED", payload: { shipments, vendors, events } });
       } catch (err) {
@@ -105,31 +102,62 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     reload();
+  }, [reload]);
 
-    const es = new EventSource(`${BACKEND_URL}/events`);
+  // Each connection needs a new ticket, so the browser's own reconnecting cannot be used:
+  // it would send the old one again.
+  useEffect(() => {
+    let source;
+    let retry;
+    let stopped = false;
 
-    // Also runs after a reconnect, to pick up whatever was missed.
-    es.onopen = () => {
-      setSseStatus("live");
-      reload();
-    };
-
-    es.onmessage = (e) => {
-      const msg = JSON.parse(e.data);
-      if (msg.type === "reset") {
-        dispatch({ type: "RESET" });
-        reload();
-      } else if (msg.event && msg.shipment) {
-        dispatch({ type: "EVENT", payload: msg });
-        if (loading.current) reload();
-      }
-    };
-
-    es.onerror = () => {
-      console.warn("SSE connection lost — retrying...");
+    const reconnectLater = () => {
+      console.warn("Live connection lost — retrying...");
       setSseStatus("error");
+      retry = setTimeout(connect, RECONNECT_MS);
     };
-    return () => es.close();
+
+    const connect = async () => {
+      let ticket;
+      try {
+        ({ ticket } = await api("/api/auth/stream-ticket", { method: "POST" }));
+      } catch {
+        if (!stopped) reconnectLater();
+        return;
+      }
+      if (stopped) return;
+
+      source = new EventSource(`${BACKEND_URL}/events?ticket=${ticket}`);
+
+      // Also runs after a reconnect, to pick up whatever was missed.
+      source.onopen = () => {
+        setSseStatus("live");
+        reload();
+      };
+
+      source.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === "reset") {
+          dispatch({ type: "RESET" });
+          reload();
+        } else if (msg.event && msg.shipment) {
+          dispatch({ type: "EVENT", payload: msg });
+          if (loading.current) reload();
+        }
+      };
+
+      source.onerror = () => {
+        source.close();
+        reconnectLater();
+      };
+    };
+
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      source?.close();
+    };
   }, [reload]);
 
   // The live connection can be fine while the database is down, so a failed load retries by itself.

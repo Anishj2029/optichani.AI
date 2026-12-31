@@ -9,7 +9,7 @@ const protect = async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET);
+    decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
   } catch {
     return res.status(401).json({ message: "Not authorized, token failed" });
   }
@@ -27,4 +27,11 @@ const protect = async (req, res, next) => {
   next();
 };
 
-module.exports = { protect };
+// Use after protect. The role comes from the database on every request, not from the token,
+// so a change takes effect at once.
+const allowRoles = (...roles) => (req, res, next) => {
+  if (roles.includes(req.user.role)) return next();
+  res.status(403).json({ message: `Only ${roles.join(" or ")} accounts can do this` });
+};
+
+module.exports = { protect, allowRoles };
