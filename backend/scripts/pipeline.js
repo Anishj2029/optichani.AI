@@ -78,6 +78,7 @@ const commands = {
       const percent = (p) => `${Math.round(p * 100)}%`;
       console.log(`\n${legId}, delayed at ${clock(newest.delayedAt)}`);
       for (const line of newest.explanation) console.log(`  ${line}`);
+      if (newest.action) console.log(`\n  What to do: ${newest.action}`);
       console.log(`\n  ${newest.causes.map((c) => `${c.label} ${percent(c.probability)}`).join(", ")}`);
       for (const r of older) console.log(`  ${clock(r.at)}  before: ${r.name ?? "not enough evidence"}, ${r.causes[0].label} ${percent(r.probability)}`);
     }

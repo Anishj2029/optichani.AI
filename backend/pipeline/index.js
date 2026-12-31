@@ -5,10 +5,10 @@
 //                 what happens is written to the log
 const Shipment = require("../models/Shipment");
 const ShipmentEvent = require("../models/ShipmentEvent");
-const Vendor = require("../models/Vendor");
+const { carrierHistory } = require("../services/vendorScores");
 const { setOutage, isOutage } = require("./control/SourceSwitch");
 const {
-  countWaiting, createEvidenceStore, forgetEvidence, lastReportTime, readEvidence, readLegEvidence,
+  countFacts, createEvidenceStore, forgetEvidence, lastReportTime, readEvidence, readLegEvidence,
 } = require("./evidence/evidenceStore");
 const { assessShipment } = require("./engines/risk");
 const { findCause } = require("./engines/rootCause");
@@ -126,9 +126,7 @@ function createPipeline({ inOrder, isReady = () => true, onChange = () => {}, so
       signals[leg.legId] = readSignals({ leg, time, evidence });
       progress[leg.legId] = readProgress({ leg, time, evidence });
     }
-    const vendors = Object.fromEntries(
-      (await Vendor.find({ vendorId: { $in: shipment.legs.map((l) => l.vendorId) } }).lean()).map((v) => [v.vendorId, v])
-    );
+    const vendors = await carrierHistory(shipment.legs.map((l) => l.vendorId), { except: shipmentId });
 
     const assessment = assessShipment({ legs: shipment.legs, progress, signals, vendors, now });
     if (!assessment) return false;
@@ -203,8 +201,8 @@ function createPipeline({ inOrder, isReady = () => true, onChange = () => {}, so
       if (timer) run();
     },
     async health() {
-      const waiting = await countWaiting();
-      return gateway.health().map((source) => ({ ...source, waiting: waiting[source.name] ?? 0 }));
+      const facts = await countFacts();
+      return gateway.health().map((source) => ({ stored: 0, waiting: 0, ...facts[source.name], ...source }));
     },
   };
 }

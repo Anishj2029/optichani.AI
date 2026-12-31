@@ -6,6 +6,7 @@ const { expectedArrivals } = require("../pipeline/engines/risk/arrivals");
 const { FULL_DELAY_HOURS, HIGH, MEDIUM, WEIGHTS } = require("../pipeline/engines/risk/settings");
 const { createPipeline, readAssessments, readLog, setOutage } = require("../pipeline");
 const Assessment = require("../pipeline/results/Assessment");
+const PastLeg = require("../models/PastLeg");
 const Shipment = require("../models/Shipment");
 const { inOrder } = require("../services/eventService");
 const { buildSampleData, restoreSampleData } = require("../services/sampleData");
@@ -111,7 +112,7 @@ describe("passing a delay on to later legs", () => {
 });
 
 describe("the score", () => {
-  const VENDORS = { "V-1": { name: "Fast", onTimeRate: 100, totalShipments: 10 }, "V-2": { name: "Slow", onTimeRate: 50, totalShipments: 10 } };
+  const VENDORS = { "V-1": { name: "Fast", onTimeRate: 100, legs: 10 }, "V-2": { name: "Slow", onTimeRate: 50, legs: 10 } };
   const leg = (change) => ({ legId: "L1", vendorId: "V-1", type: "road", status: "on_track", departedAt: inHours(-5), promisedETA: inHours(5), ...change });
   const signal = (name, state) => ({ name, state, why: `${name} ${state}`, evidenceIds: [`ev-${name}`] });
   const CALM = [signal("bad_weather", "no"), signal("stopped_on_the_way", "no")];
@@ -146,7 +147,7 @@ describe("the score", () => {
 
   test("a delay beyond the full one, or a rate below the worst, does not count double", () => {
     assert.equal(points(assess({ legs: [leg({ delayHours: 500, status: "delayed", statusFrom: "carrier" })] })).eta, 40);
-    assert.equal(points(assess({ vendors: { "V-1": { name: "x", onTimeRate: 10, totalShipments: 5 } } })).carrier, 20);
+    assert.equal(points(assess({ vendors: { "V-1": { name: "x", onTimeRate: 10, legs: 5 } } })).carrier, 20);
   });
 
   test("a delayed leg is never low risk, however short the delay and good the rest", () => {
@@ -188,6 +189,16 @@ describe("the score", () => {
     assert.equal(points(assess({ signals: [signal("fault_reported", "unknown")] })).incidents, null);
   });
 
+  test("an expected delay points to the record it comes from", () => {
+    const eta = (options) => assess(options).factors[0];
+    const claims = [signal("claims_weather", "no"), { ...signal("claims_customs", "yes"), evidenceIds: ["ev-claims_weather"] }];
+    const said = leg({ status: "delayed", delayHours: 3, statusFrom: "carrier" });
+    const position = { ...onTime, evidenceId: "ev-position" };
+    assert.deepEqual(eta({ legs: [said], signals: [...CALM, ...claims], progress: position }).evidenceIds, ["ev-claims_weather"]);
+    assert.deepEqual(eta({ progress: { ...position, share: 0.2 }, signals: [...CALM, ...claims] }).evidenceIds, ["ev-position"]);
+    assert.deepEqual(eta({ progress: null, legs: [leg({ promisedETA: inHours(-5) })] }).evidenceIds, []);
+  });
+
   test("with too little known there is no score, not a low one", () => {
     const a = assess({ signals: [], progress: null });
     assert.deepEqual([a.score, a.level, a.weightKnown], [null, null, 30]);
@@ -196,7 +207,7 @@ describe("the score", () => {
   });
 
   test("a carrier without history is unknown, not perfect", () => {
-    assert.equal(points(assess({ vendors: { "V-1": { name: "New", onTimeRate: 100, totalShipments: 0 } } })).carrier, null);
+    assert.equal(points(assess({ vendors: { "V-1": { name: "New", onTimeRate: 100, legs: 0 } } })).carrier, null);
     assert.equal(points(assess({ vendors: {} })).carrier, null);
   });
 
@@ -208,7 +219,7 @@ describe("the score", () => {
       const a = assess({
         progress: null,
         legs: [leg(change)],
-        vendors: { "V-1": { name: "x", onTimeRate, totalShipments: 9 } },
+        vendors: { "V-1": { name: "x", onTimeRate, legs: 9 } },
       });
       return [a.score, a.level];
     };
@@ -294,6 +305,18 @@ describe("from movement to a status", () => {
     assert.equal((await server.getJson("/api/events?kind=delay")).length, 0);
     assert.ok(risk.score > 0);
     assert.ok((await readLog({ shipmentId: "SH-003", limit: 50 })).some((e) => e.type === "delay.detected"));
+  });
+
+  test("a carrier is judged by its other shipments, not by this one", async () => {
+    await PastLeg.deleteMany();
+    const [{ vendorId }] = (await shipment("SH-005")).legs;
+    await Shipment.deleteMany({ shipmentId: { $ne: "SH-005" } });
+    const past = (n) => ({ recordId: `P-${n}`, shipmentId: `P-${n}`, vendorId, type: "road", promisedETA: new Date(), arrivedAt: new Date(Date.now() - n * HOUR) });
+    await PastLeg.insertMany([1, 2, 3, 4, 5].map(past));
+    await send({ shipment_id: "SH-005", leg_id: "SH-005-L1", delay_hours: 9, reason: "breakdown" });
+    await pipeline.run();
+    assert.match((await shipment("SH-005")).risk.factors.find((f) => f.name === "carrier").why, /on time for 100% of its other legs/);
+    await PastLeg.deleteMany();
   });
 
   test("a truck that moves on time does not", async () => {

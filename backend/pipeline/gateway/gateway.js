@@ -12,7 +12,7 @@ const sleepFor = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // `log(type, message, about, details)` records what happens. `isOutage(name)` lets someone
 // pretend that a source is down, to test or demonstrate the system.
 function createGateway({ sources, log, isOutage = async () => false, now = Date.now, sleep = sleepFor, timeLimitMs = TIME_LIMIT_MS }) {
-  const entries = new Map(sources.map((source) => [source.name, { source, breaker: createBreaker({ now }), lastCallAt: -Infinity }]));
+  const entries = new Map(sources.map((source) => [source.name, { source, breaker: createBreaker({ now }), lastCallAt: -Infinity, answeredAt: null, problem: null }]));
 
   // Some services ask for a pause between calls. A source says how long in `pauseMs`.
   async function takeTurn(entry) {
@@ -66,6 +66,8 @@ function createGateway({ sources, log, isOutage = async () => false, now = Date.
       const wasBlocked = answered && breaker.succeeded();
       const blockedForMs = answered ? null : breaker.failed(error);
       const details = { ms: now() - started };
+      if (answered) Object.assign(entry, { answeredAt: new Date(now()), problem: null });
+      else entry.problem = error.message;
 
       if (answered) {
         if (error) await note("source.refused", `${name} cannot give this fact: ${error.message}`, details);
@@ -89,7 +91,10 @@ function createGateway({ sources, log, isOutage = async () => false, now = Date.
   return {
     call,
     canCall: (name) => entries.get(name).breaker.canCall(),
-    health: () => [...entries.values()].map(({ source, breaker }) => ({ name: source.name, kind: source.kind, ...breaker.health() })),
+    health: () =>
+      [...entries.values()].map(({ source, breaker, answeredAt, problem }) => ({
+        name: source.name, kind: source.kind, reliability: source.reliability, ...breaker.health(), answeredAt, problem,
+      })),
   };
 }
 

@@ -4,12 +4,12 @@ import { useAuth } from "./context/AuthContext";
 import { AppProvider, useApp } from "./context/AppContext";
 import ShipmentTracker from "./components/ShipmentTracker";
 import VendorScorecard from "./components/VendorScorecard";
+import SourceHealth from "./components/SourceHealth";
 import LiveFeed from "./components/LiveFeed";
 import DataStatus from "./components/DataStatus";
 import Login from "./pages/Login";
 import { Link2, RotateCcw, LogOut, User } from "lucide-react";
 import { api } from "./services/api";
-import "./App.css";
 
 const PrivateRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -65,6 +65,12 @@ function DashboardLayout() {
           >
             Vendor Scorecards
           </button>
+          <button
+            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${activeTab === "sources" ? "bg-blue-600 text-white" : "text-gray-400 hover:text-white"}`}
+            onClick={() => setActiveTab("sources")}
+          >
+            Data Sources
+          </button>
         </nav>
 
         <div className="navbar-right flex items-center gap-4">
@@ -94,7 +100,8 @@ function DashboardLayout() {
 
       <div className="main-layout flex h-[calc(100vh-60px)]">
         <div className="content-area flex-1 overflow-y-auto p-6">
-          {!hasData && <DataStatus />}
+          {activeTab === "sources" && <SourceHealth />}
+          {!hasData && activeTab !== "sources" && <DataStatus />}
           {hasData && activeTab === "tracker" && <ShipmentTracker />}
           {hasData && activeTab === "vendors" && <VendorScorecard />}
         </div>

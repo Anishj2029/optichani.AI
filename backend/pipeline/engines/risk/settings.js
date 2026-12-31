@@ -21,6 +21,9 @@ module.exports = {
   // An on-time rate this low gives the full points
   WORST_ON_TIME_RATE: 50,
 
+  // A carrier with fewer finished legs than this has no history to judge
+  LEGS_NEEDED: 5,
+
   // A delay shorter than this is not passed on to the next leg
   PASS_ON_HOURS: 1,
 

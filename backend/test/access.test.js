@@ -50,10 +50,10 @@ describe("every route", () => {
 
   test("the list is complete", () => {
     for (const route of PUBLIC) assert.ok(routes.includes(route), route);
-    for (const route of ["GET /api/shipments", "GET /events", "POST /webhook", "POST /reset", "POST /api/analyze/vendors"]) {
+    for (const route of ["GET /api/shipments", "GET /events", "POST /webhook", "POST /reset"]) {
       assert.ok(closed.includes(route), route);
     }
-    assert.equal(closed.length, 17, closed.join("\n"));
+    assert.equal(closed.length, 16, closed.join("\n"));
   });
 
   for (const route of closed) {

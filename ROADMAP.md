@@ -272,19 +272,23 @@ service returns:
 
 ## Phase 7: dashboard and scorecards
 
-- [ ] Replace the analysis panel: causes with probabilities, and the evidence for and against each
-- [ ] Show the history of a result: what arrived, and what it changed
-- [ ] Show the health of each source: working, blocked, or catching up
-- [ ] Calculate on-time rate, average delay, fault rate and trend from stored delays and causes
-- [ ] Remove the score changes from the `SET_BLAME` reducer (bug 6)
-- [ ] Add filters for period and transport mode, and a list of the shipments behind each number
-- [ ] Suggest an action for each cause
-- [ ] Remove Gemini: `geminiService.js`, its routes, settings, tests and buttons, and the `AIAnalysis` model
+- [x] Replace the analysis panel: causes with probabilities, and the evidence for and against each
+- [x] Show the history of a result: what arrived, and what it changed
+- [x] Show the health of each source: working, blocked, or catching up
+- [x] Calculate on-time rate, average delay, fault rate and trend from stored delays and causes
+- [x] Remove the score changes from the `SET_BLAME` reducer (bug 6)
+- [x] Add filters for period and transport mode, and a list of the shipments behind each number
+- [x] Suggest an action for each cause
+- [x] Remove Gemini: its service, routes, settings, tests and buttons, and the `AIAnalysis` model
 
-**Why Gemini goes.** The engine already produces the cause, the probability and the evidence, and Phase 6 turns
-them into sentences. That text is free, works offline and cannot invent a reason. Gemini stays until its
-replacement is on the screen. If freer wording is wanted later, it can be added after the engine without
-changing any result.
+**Why Gemini went.** The engine already produces the cause, the probability and the evidence, and Phase 6 turns
+them into sentences. That text is free, works offline and cannot invent a reason. If freer wording is wanted
+later, it can be added after the engine without changing any result.
+
+**How a vendor is scored.** One record is one leg: finished, or late already. The scores are counted on every
+request and never stored, so they cannot differ from their records. The sample vendors used to come with ready-made percentages.
+Those are now the recipe for 666 made-up past legs, each marked as a sample. The carrier factor of the risk score
+uses the same count, without the shipment that is being scored.
 
 **Done when** no Gemini code is left, and every number on the screen can be traced to the records behind it.
 
@@ -316,7 +320,7 @@ Keep the accuracy tests in Phase 8. They are the strongest evidence in the final
 ## Open decisions
 
 - [x] Submission date: there is none. This is an ongoing project
-- [ ] Whether to remove Gemini in Phase 7, as planned here
+- [x] Whether to remove Gemini: yes, removed in Phase 7
 - [ ] What a Logistics Manager can do that an Operations User cannot
 - [ ] Which repository is official: `optichani.AI` or `OptiChain-AI`
 - [ ] Whether the app will be hosted online. If so, sign-up must be closed to strangers first

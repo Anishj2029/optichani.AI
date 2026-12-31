@@ -19,4 +19,24 @@ function readQuery(query, names = []) {
   return result;
 }
 
-module.exports = { badRequest, readQuery };
+// Reads a whole number from the text of a query parameter, or undefined if it was not given
+function readNumber(text, name, min, max) {
+  if (text === undefined) return undefined;
+  const number = Number(text);
+  if (!Number.isInteger(number) || number < min || number > max) throw badRequest(`${name} must be a whole number from ${min} to ${max}`);
+  return number;
+}
+
+function readDate(text, name) {
+  if (text === undefined) return undefined;
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) throw badRequest(`${name} must be a date, such as 2027-01-26T09:00:00Z`);
+  return date;
+}
+
+function readChoice(text, name, choices) {
+  if (text !== undefined && !choices.includes(text)) throw badRequest(`${name} can only be ${choices.join(", ")}`);
+  return text;
+}
+
+module.exports = { badRequest, readChoice, readDate, readNumber, readQuery };

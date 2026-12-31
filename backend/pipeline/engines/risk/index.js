@@ -2,7 +2,7 @@
 // and no network.
 const { expectedArrivals } = require("./arrivals");
 const {
-  DELAYED_AT_LEAST, FULL_DELAY_HOURS, HIGH, MEDIUM, PASS_ON_HOURS, WEIGHTS, WEIGHT_NEEDED, WORST_ON_TIME_RATE,
+  DELAYED_AT_LEAST, FULL_DELAY_HOURS, HIGH, LEGS_NEEDED, MEDIUM, PASS_ON_HOURS, WEIGHTS, WEIGHT_NEEDED, WORST_ON_TIME_RATE,
 } = require("./settings");
 
 const round = (n) => Math.round(n * 10) / 10;
@@ -20,12 +20,19 @@ const BASIS = {
   arrival: "judging by its arrival",
 };
 
-function etaFactor({ leg, arrival }) {
+// The records that an expected delay comes from: the carrier's report, or the last position
+function sourceOfDelay({ arrival, signals, progress }) {
+  if (arrival.basis === "carrier") return [...new Set(signals.filter((s) => s.name.startsWith("claims_")).flatMap((s) => s.evidenceIds))];
+  return arrival.basis === "movement" && progress?.evidenceId ? [progress.evidenceId] : [];
+}
+
+function etaFactor({ leg, arrival, signals, progress }) {
   if (arrival.delayHours === null) return missing("There is no news about this leg yet");
   const full = FULL_DELAY_HOURS[leg.type] ?? FULL_DELAY_HOURS.road;
   const why = arrival.delayHours > 0 ? `${arrival.delayHours} hours late, ${BASIS[arrival.basis]}` : "On time so far";
   const share = between0and1(arrival.delayHours / full);
-  return known(arrival.isDelayed ? DELAYED_AT_LEAST + (1 - DELAYED_AT_LEAST) * share : share, why);
+  const value = arrival.isDelayed ? DELAYED_AT_LEAST + (1 - DELAYED_AT_LEAST) * share : share;
+  return { ...known(value, why), evidenceIds: sourceOfDelay({ arrival, signals, progress }) };
 }
 
 // A yes from any signal is enough. A no needs a no from all of them.
@@ -39,8 +46,8 @@ function fromSignals(signals, names, calm) {
 }
 
 function carrierFactor({ vendor }) {
-  if (!vendor || !(vendor.totalShipments > 0)) return missing("This carrier has no history yet");
-  const why = `${vendor.name} is on time for ${vendor.onTimeRate}% of its shipments`;
+  if (!vendor || !(vendor.legs >= LEGS_NEEDED)) return missing("This carrier has too little history");
+  const why = `${vendor.name} is on time for ${vendor.onTimeRate}% of its other legs in the last 6 months`;
   return known((100 - vendor.onTimeRate) / (100 - WORST_ON_TIME_RATE), why);
 }
 
@@ -105,6 +112,7 @@ function assessShipment({ legs, progress = {}, signals = {}, vendors = {}, now }
       arrival: arrivals[index],
       later: arrivals.slice(index + 1),
       signals: signals[leg.legId] ?? [],
+      progress: progress[leg.legId],
       vendor: vendors[leg.vendorId],
     }),
     arrivals,

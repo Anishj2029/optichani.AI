@@ -47,6 +47,7 @@ const toApiCause = (r) => ({
   })),
   unknown: r.unknown,
   explanation: r.explanation,
+  action: r.action,
 });
 
 const toApiShipment = (s) => ({
@@ -87,29 +88,40 @@ const toApiVendor = (v) => ({
   type: v.type,
   region: v.region,
   contact: v.contact,
-  on_time_rate: v.onTimeRate,
-  total_shipments: v.totalShipments,
-  delayed_shipments: v.delayedShipments,
-  avg_delay_hours: v.avgDelayHours,
-  blame_score: v.blameScore,
-  status: v.status,
-  monthly_performance: v.monthlyPerformance.map((m) => ({ month: m.month, on_time_rate: m.onTimeRate })),
-  risk_routes: v.riskRoutes.map((r) => ({
-    route: r.route,
-    season: r.season,
-    on_time_rate: r.onTimeRate,
-    reason: r.reason,
-  })),
-  incidents: (v.incidents ?? []).map((i) => ({
-    id: i.incidentId,
-    date: i.date,
-    shipment_id: i.shipmentId,
-    leg: i.leg,
-    delay_hours: i.delayHours,
-    reason: i.reason,
-    vendor_fault: i.vendorFault,
-    resolved: i.resolved,
-  })),
+  legs: v.legs, // finished, or late already
+  sample_legs: v.sampleLegs, // how many of those were made up for the demo
+  late: v.late,
+  late_now: v.lateNow,
+  on_time_rate: v.onTimeRate, // null when there are too few legs
+  status: v.status, // good | watch | poor | unknown
+  avg_delay_hours: v.avgDelayHours, // of the late legs
+  own_fault: v.ownFault,
+  cause_known: v.causeKnown,
+  own_fault_rate: v.ownFaultRate, // of the late legs whose cause is known
+  causes: v.causes,
+  trend: v.trend, // { points, direction: improving | declining | no_clear_change }, or null
+  weakest_route: v.weakestRoute && {
+    origin: v.weakestRoute.origin,
+    destination: v.weakestRoute.destination,
+    legs: v.weakestRoute.legs,
+    late: v.weakestRoute.late,
+    on_time_rate: v.weakestRoute.onTimeRate,
+  },
+  // Six equal parts of the period, the oldest first. The last has no end, because it is still going on
+  blocks: v.blocks.map((b) => ({ from: b.from, to: b.to, legs: b.legs, late: b.late, on_time_rate: b.onTimeRate })),
+});
+
+const toApiRecord = (r) => ({
+  id: r.recordId,
+  shipment_id: r.shipmentId,
+  type: r.type,
+  origin: r.origin,
+  destination: r.destination,
+  promised_eta: r.promisedETA,
+  arrived_at: r.arrivedAt, // null while it is still on its way
+  delay_hours: r.delayHours,
+  cause: r.cause,
+  is_sample: r.isSample,
 });
 
 const toApiEvent = (e) => ({
@@ -178,10 +190,14 @@ const toApiLogEntry = (entry) => ({
 const toApiSource = (s) => ({
   name: s.name,
   kind: s.kind,
+  reliability: s.reliability, // "recorded" when saved answers stand in for the real service
   state: s.state, // working | blocked | testing
   failures_in_a_row: s.failures,
   next_test_at: s.nextTestAt,
+  problem: s.problem, // why the last call failed, or null
+  answered_at: s.answeredAt, // since the server started, or null
+  stored: s.stored, // facts it has given
   waiting: s.waiting, // facts still to be fetched
 });
 
-module.exports = { toApiCause, toApiRisk, toApiShipment, toApiVendor, toApiEvent, toApiEvidence, toApiSignals, toApiLogEntry, toApiSource };
+module.exports = { toApiCause, toApiRisk, toApiShipment, toApiVendor, toApiRecord, toApiEvent, toApiEvidence, toApiSignals, toApiLogEntry, toApiSource };

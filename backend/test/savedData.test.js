@@ -75,14 +75,6 @@ describe("reading data", () => {
     assert.equal((await get("/api/shipments/NOPE")).status, 404);
   });
 
-  test("vendors keep their incidents, monthly rates and route rates", async () => {
-    const vendor = (await getJson("/api/vendors")).find((v) => v.id === "V-002");
-    assert.equal(vendor.incidents.length, 4);
-    assert.equal(vendor.incidents[0].id, "INC-003");
-    assert.equal(vendor.monthly_performance.at(-1).on_time_rate, 67);
-    assert.equal(vendor.risk_routes[0].on_time_rate, 51);
-  });
-
   test("events come newest first, with filters and a limit", async () => {
     await sendEvent(delay);
     await sendEvent({ ...delay, eventId: "carrier-2", shipment_id: "SH-001", leg_id: "SH-001-L2" });
