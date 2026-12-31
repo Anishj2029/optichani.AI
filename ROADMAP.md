@@ -1,30 +1,272 @@
 # OptiChain.ai roadmap
 
-Eight phases from 4 January to 28 March 2027, then a buffer week to 4 April. The total is about 190
-hours, or 16 a week across the team. The dates assume no fixed submission deadline. The findings
-behind this plan are in [PROJECT_STATUS.md](PROJECT_STATUS.md); bug numbers refer to that file.
+The project is built around one goal: working out **why** a shipment is late, and how sure we are.
 
-| Phase | Dates | Hours | Result |
-| --- | --- | --- | --- |
-| [0. Stable base](#phase-0-stable-base) | 4 to 10 Jan | 16 | Installs, starts and survives bad input |
-| [1. Saved data](#phase-1-saved-data) | 11 to 24 Jan | 30 | MongoDB is the single source of truth |
-| [2. Secure access](#phase-2-secure-access) | 25 to 31 Jan | 16 | Only signed-in users and known carriers get in |
-| [3. Delay and risk engine](#phase-3-delay-and-risk-engine) | 1 to 14 Feb | 32 | Delays detected and risk scored by fixed rules |
-| [4. Weather, routes and traffic](#phase-4-weather-routes-and-traffic) | 15 to 28 Feb | 28 | Live outside data feeds the score |
-| [5. Root cause and Gemini](#phase-5-root-cause-and-gemini) | 1 to 14 Mar | 30 | Causes ranked from evidence, explained by Gemini |
-| [6. Scorecards](#phase-6-scorecards) | 15 to 21 Mar | 18 | Scores calculated from stored records |
-| [7. Testing and demo prep](#phase-7-testing-and-demo-prep) | 22 to 28 Mar | 20 | The full story runs on demand |
-| Buffer | 29 Mar to 4 Apr | - | Overruns and report writing |
+Phases 0 to 2 finished on 31 December 2026, a month early. That time goes to the root cause engine. The
+dates below are latest targets and assume no fixed submission deadline.
+
+| Phase | Dates (2027) | Result |
+| --- | --- | --- |
+| 0 to 2 | Done | [A stable, secure app that saves its data](#finished-phases) |
+| [3. Data pipeline](#phase-3-data-pipeline) | 4 to 17 Jan | The pipeline works end to end with one source, and survives its failure |
+| [4. Data sources](#phase-4-data-sources) | 18 to 31 Jan | Enough independent evidence to tell causes apart |
+| [5. Delay and risk engine](#phase-5-delay-and-risk-engine) | 1 to 14 Feb | Delays detected and risk scored by fixed rules |
+| [6. Root cause engine](#phase-6-root-cause-engine) | 15 Feb to 7 Mar | Every delay gets ranked causes with probabilities |
+| [7. Dashboard and scorecards](#phase-7-dashboard-and-scorecards) | 8 to 21 Mar | Users see the cause, the evidence and how the answer changed |
+| [8. Accuracy tests and demo](#phase-8-accuracy-tests-and-demo) | 22 to 28 Mar | Measured accuracy, and a demo that runs on demand |
+| Buffer | 29 Mar to 4 Apr | Overruns and report writing |
 
 ## Working rules
 
 - A phase starts only when the one before it passes its "done when" test.
 - One branch and pull request per task group. No direct pushes to `main`.
 - Each phase adds tests for what it builds.
-- Rules decide risk and cause. Gemini explains them and never sets a score.
+- Rules and probabilities decide risk and cause. No language model does.
 - Keep the current stack and screens. Change the architecture only with a written reason.
 
-## Phase 0: stable base
+## The pipeline
+
+```mermaid
+flowchart TD
+  S["1. Sources<br/>carrier events, weather, sea state,<br/>routes, holidays, traffic"] --> G
+  G["2. Gateway<br/>time limits, retries, blocking"] --> E
+  E["3. Evidence store<br/>one format, including what is missing"] --> N
+  N["4. Signals<br/>yes, no or unknown"] --> R["5. Delay and risk engine<br/>What may go wrong?"]
+  N --> C["6. Root cause engine<br/>Why did it go wrong?"]
+  R --> D["7. Dashboard"]
+  C --> D
+  E -. "fill gaps when a source returns" .-> G
+  G --> L[("Event log")]
+  E --> L
+  N --> L
+  R --> L
+  C --> L
+```
+
+### Layers
+
+Each layer is a folder in `backend/pipeline/`. It reads only what the layer above it stored.
+
+| Layer | Folder | Takes | Gives | Must not |
+| --- | --- | --- | --- | --- |
+| Sources | `sources/` | Place and time | The service's raw answer | Touch the database, or retry |
+| Gateway | `gateway/` | A request for a fact | An answer, or the reason there is none | Know what the fact means |
+| Evidence store | `evidence/` | Raw answers and carrier events | Evidence records | Call a source directly |
+| Signals | `signals/` | Evidence for one leg and time | Yes, no or unknown for each signal | Guess when evidence is missing |
+| Delay and risk engine | `engines/risk/` | Signals and the leg's schedule | Delay, and a score with its factors | Touch the database or network |
+| Root cause engine | `engines/rootCause/` | Signals and the probability tables | Probability of each cause | Touch the database or network |
+| Event log | `log/` | What every layer did | An ordered history | Change or delete an entry |
+
+An automated test reads the imports and fails if one layer reaches into another. All layers run in the
+existing backend process. Separate services would add work without making the answer any better.
+
+### Evidence record
+
+| Field | Example |
+| --- | --- |
+| `evidenceId` | `ev-01J...` |
+| `kind`, `source` | `weather`, `open-meteo` |
+| `shipmentId`, `legId` | `SH-003`, `SH-003-L2` |
+| `observedFor` | The time and place the fact describes |
+| `fetchedAt` | When we got it |
+| `value` | `{ "wind_kmh": 12, "rain_mm": 0 }` |
+| `reliability` | `measured`, `reported` or `recorded` (replayed for a demo) |
+| `status` | `ok`, `waiting` (will be fetched later) or `unavailable` (never will be) |
+
+### When a source fails
+
+1. Each call has a time limit. A failed call is tried again after a short, growing pause.
+2. After 3 failures in a row the source is blocked. The others carry on.
+3. The fact is stored as `waiting`, and both engines answer with what they have.
+4. One test call goes out after 1 minute, then after longer gaps of up to 15 minutes.
+5. When the source answers, `waiting` facts are requested for the time of the delay, not the current time.
+6. The affected results are calculated again and saved as new versions.
+
+Time-outs, network errors, 5xx answers and 429 (too many requests) count as failures. Other 4xx answers mean
+our request is wrong: they are logged as bugs and do not block the source. The `waiting` list is kept in
+MongoDB, so it survives a restart.
+
+### How a cause is found
+
+Bayes' theorem, with one row of numbers per signal:
+
+```text
+P(cause | signals)  is proportional to  P(cause) x P(signal 1 | cause) x P(signal 2 | cause) x ...
+```
+
+The results are scaled to add up to 100%. In this example, a carrier blames the weather while the weather
+service is down. Values are in %.
+
+| What the engine knows | Weather | Breakdown | Customs | Congestion | Other |
+| --- | --- | --- | --- | --- | --- |
+| Nothing yet | 20 | 20 | 20 | 25 | 15 |
+| The carrier says "weather" | 50 | 16 | 9 | 16 | 9 |
+| The ship stopped in mid-route | 58 | 32 | 1 | 5 | 4 |
+| The weather service returns: skies were clear | 9 | 69 | 3 | 10 | 9 |
+
+Before the weather record arrives, no cause passes 60%, so the answer is "not enough evidence". Afterwards it
+is "breakdown", against the carrier's own claim.
+
+<details>
+<summary>The example numbers, to use as a unit test</summary>
+
+| | Weather | Breakdown | Customs | Congestion | Other |
+| --- | --- | --- | --- | --- | --- |
+| P(cause) | 0.20 | 0.20 | 0.20 | 0.25 | 0.15 |
+| P(carrier says "weather" given cause) | 0.80 | 0.25 | 0.15 | 0.20 | 0.20 |
+| P(stopped in mid-route given cause) | 0.40 | 0.70 | 0.05 | 0.10 | 0.15 |
+| P(clear skies given cause) | 0.05 | 0.70 | 0.70 | 0.70 | 0.70 |
+
+</details>
+
+Rules:
+
+- A carrier's stated reason is evidence, not the truth.
+- A missing signal is left out of the product. It never counts as "no".
+- Each update recalculates from all the evidence. Nothing is counted twice, and the order of arrival does not matter.
+- The theorem in this form assumes signals are independent once the cause is known. Signals that move together,
+  such as wind and waves, are therefore joined into one.
+
+### Data sources
+
+| Source | Tells us | Legs | Past dates | Watch out for |
+| --- | --- | --- | --- | --- |
+| Carrier webhook | Position, status, stated reason | All | Not needed | The stated reason may be wrong |
+| [Open-Meteo weather](https://open-meteo.com/en/docs) | Wind, rain, visibility | All | Yes | Non-commercial use, up to 10,000 calls a day, with attribution |
+| [Open-Meteo marine](https://open-meteo.com/en/docs/marine-weather-api) | Wave height | Sea | Yes | Less accurate near the coast |
+| OSRM | Road distance and normal driving time | Road | Not needed | A public demo server, so keep its answers |
+| [Nager.Date](https://github.com/nager/Nager.Date) | Public holidays | Customs stops | Yes | Leaves out Islamic holidays that depend on the moon. For the UAE and Egypt, "no holiday found" means unknown |
+| [GDELT news](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/) (optional) | Strikes, port closures | Ports | Last 3 months | News matches can be off-topic, so count them as weak evidence |
+| [TomTom traffic](https://developer.tomtom.com/pricing) (optional) | Road congestion now | Road | No | A gap cannot be filled later. Needs a key |
+
+## Phase 3: data pipeline
+
+- [ ] Define the evidence record and check every record against it
+- [ ] Build the event log: added to, never edited
+- [ ] Build the gateway: time limits, retries, and blocking after 3 failures in a row
+- [ ] Keep the `waiting` list in MongoDB, and fill gaps when a source returns
+- [ ] Add origin and destination coordinates to every leg
+- [ ] Connect Open-Meteo weather as the first source
+- [ ] Record existing carrier events as evidence too, without changing the webhook
+- [ ] Add the test that keeps the layers apart
+
+**Done when** weather is switched off, the app carries on, and the gap is filled for the right time once weather
+returns, with every step in the event log.
+
+## Phase 4: data sources
+
+- [ ] Build a simulator that sends position and status events through the signed webhook
+- [ ] Connect marine weather, OSRM and public holidays, each as one file in `sources/`
+- [ ] Use great-circle distance for sea and air progress
+- [ ] Turn evidence into signals: yes, no or unknown, with the limits written down
+- [ ] Record real answers from each source, so tests and the demo run without internet
+- [ ] Optional: GDELT news and TomTom traffic
+
+**Done when** any one source can be switched off without affecting the others, and all 20 sample legs produce
+signals.
+
+## Phase 5: delay and risk engine
+
+- [ ] Detect delays by comparing expected progress and ETA with the promised ETA
+- [ ] Pass a delay on to later legs, allowing for slack between them
+- [ ] Calculate a 0 to 100 risk score before a delay happens, as a pure function that returns its factors
+- [ ] Store each score with its inputs, and score again when a signal changes or a gap is filled
+- [ ] Show the score and its factors on the shipment card
+- [ ] Unit-test boundaries, missing data and repeatability
+
+Proposed starting weights, to be tuned against test scenarios:
+
+| Factor | Weight |
+| --- | --- |
+| ETA deviation | 40 |
+| Weather and sea state on the route | 20 |
+| Carrier history | 20 |
+| Traffic or route deviation | 10 |
+| Later legs affected | 10 |
+
+When a signal is missing, scale up the other weights and report which signal was unavailable.
+
+**Done when** a shipment turns "delayed" from simulated movement alone, with no scripted delay message.
+
+## Phase 6: root cause engine
+
+- [ ] Fix the list of causes: weather, breakdown, customs, congestion, carrier operations, other
+- [ ] Write the probability tables for road, sea and air, with a reason for every number
+- [ ] Combine them with Bayes' theorem in a pure function, starting from the unit test above
+- [ ] Join signals that move together, so one storm is not counted twice
+- [ ] Answer "not enough evidence" below 60%, or with fewer than two independent sources
+- [ ] Recalculate when evidence arrives, and save each result as a new version with the evidence IDs it used
+- [ ] Explain each result in plain sentences built from the evidence for and against it
+- [ ] Change the analysis route to take a shipment and leg ID only, and read the rest from the database
+
+The sample data has only 8 past incidents, too few to learn probabilities from. The starting values are
+informed estimates, and the report should say so.
+
+**Done when** these five cases give the right cause, and the second changes its answer when the weather
+service returns:
+
+1. A real storm on the route
+2. A claimed storm with clear skies in the weather record
+3. A vehicle or vessel breakdown
+4. A customs hold
+5. Too little evidence, which must not produce a confident answer
+
+## Phase 7: dashboard and scorecards
+
+- [ ] Replace the analysis panel: causes with probabilities, and the evidence for and against each
+- [ ] Show the history of a result: what arrived, and what it changed
+- [ ] Show the health of each source: working, blocked, or catching up
+- [ ] Calculate on-time rate, average delay, fault rate and trend from stored delays and causes
+- [ ] Remove the score changes from the `SET_BLAME` reducer (bug 6)
+- [ ] Add filters for period and transport mode, and a list of the shipments behind each number
+- [ ] Suggest an action for each cause
+- [ ] Remove Gemini: `geminiService.js`, its routes, settings, tests and buttons, and the `AIAnalysis` model
+
+**Why Gemini goes.** The engine already produces the cause, the probability and the evidence, and Phase 6 turns
+them into sentences. That text is free, works offline and cannot invent a reason. Gemini stays until its
+replacement is on the screen. If freer wording is wanted later, it can be added after the engine without
+changing any result.
+
+**Done when** no Gemini code is left, and every number on the screen can be traced to the records behind it.
+
+## Phase 8: accuracy tests and demo
+
+- [ ] Write labelled delay scenarios separately from the engine's probability tables, so the test is fair
+- [ ] Measure how often the engine finds the right cause, compared with believing the carrier
+- [ ] Repeat with each source switched off, to show how accuracy falls
+- [ ] Check calibration: answers given at 70% should be right about 70% of the time
+- [ ] Add a browser test covering login, delay, risk, cause and scorecard
+- [ ] Prepare a one-command setup with Docker Compose
+- [ ] Write the demo script, record a backup video and rehearse twice
+- [ ] Finish the architecture diagram and API reference
+
+**Done when** two full rehearsals in a row finish without a fault, and the accuracy figures can be reproduced
+with one command.
+
+## If time runs short
+
+Phases 3, 5 and 6 are the core. Cut in this order:
+
+1. News and live traffic (Phase 4, already optional)
+2. Scorecard filters and drill-down (Phase 7)
+3. OSRM routes; use great-circle distance for every leg (Phase 4)
+4. Suggested actions (Phase 7)
+
+Keep the accuracy tests in Phase 8. They are the strongest evidence in the final report.
+
+## Open decisions
+
+- [ ] College submission date
+- [ ] Whether to remove Gemini in Phase 7, as planned here
+- [ ] What a Logistics Manager can do that an Operations User cannot
+- [ ] Which repository is official: `optichani.AI` or `OptiChain-AI`
+- [ ] Whether the app will be hosted online. If so, sign-up must be closed to strangers first
+
+## Finished phases
+
+Bug numbers refer to [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
+### Phase 0: stable base
 
 - [x] Send one response per request in `authMiddleware.js`, and add an Express error handler (bug 1)
 - [x] Handle a missing `reason` in `LiveFeed.jsx`, and add a React error boundary (bug 2)
@@ -40,7 +282,7 @@ behind this plan are in [PROJECT_STATUS.md](PROJECT_STATUS.md); bug numbers refe
 **Done when** a teammate can clone the repository, follow the README and see the demo in 15 minutes,
 with all checks passing.
 
-## Phase 1: saved data
+### Phase 1: saved data
 
 - [x] Add incidents to `Vendor`, and `at_risk`, delay hours, reason and severity to `Shipment` legs (bugs 10, 11)
 - [x] Add `eventId` (unique), severity, location and `observedAt` to `ShipmentEvent`
@@ -52,7 +294,7 @@ with all checks passing.
 
 **Done when** a delay is still there after refreshing the page and restarting the server.
 
-## Phase 2: secure access
+### Phase 2: secure access
 
 - [x] Apply `protect` to the data, analysis and reset routes (bug 8)
 - [x] Authenticate `/events`. `EventSource` cannot send an authorization header, so it uses a short-lived ticket
@@ -62,97 +304,3 @@ with all checks passing.
 - [x] Check the token with `/api/auth/profile` when the app loads (bug 14)
 
 **Done when** automated tests show every protected route refusing requests without a valid login or key.
-
-## Phase 3: delay and risk engine
-
-- [ ] Build a simulator that posts position and status events to the real webhook
-- [ ] Add `delayService.js`: compare expected progress and ETA with the promised ETA
-- [ ] Pass a delay on to later legs, allowing for slack between them
-- [ ] Add `riskService.js`: a pure function that returns a 0 to 100 score and its factors
-- [ ] Store each score with its inputs, and show the factors on the shipment card
-- [ ] Unit-test boundaries, missing data and repeatability
-
-Proposed starting weights, to be tuned against test scenarios:
-
-| Factor | Weight |
-| --- | --- |
-| ETA deviation | 40 |
-| Weather on the route | 20 |
-| Carrier history | 20 |
-| Traffic or route deviation | 10 |
-| Later legs affected | 10 |
-
-When a signal is missing, scale up the other weights and report which signal was unavailable. Weather
-and route inputs arrive in Phase 4, so the engine must work without them from the start.
-
-**Done when** a shipment turns "delayed" from simulated movement alone, with no scripted delay message.
-
-## Phase 4: weather, routes and traffic
-
-- [ ] Add origin and destination coordinates to every leg
-- [ ] Add `weatherService.js` using Open-Meteo, for current and past weather at the shipment's position
-- [ ] Add `routeService.js` using OSRM for road legs, and great-circle distance for sea and air
-- [ ] Add caching, timeouts and recorded-data fallback to each service
-- [ ] Optional: add TomTom traffic for road legs
-
-Limits to design for:
-
-- [Open-Meteo](https://open-meteo.com/en/terms) is free for non-commercial use up to 10,000 calls a day, and needs attribution.
-- OSRM's public server is a demo service with no uptime promise, so cache its routes.
-- [TomTom](https://developer.tomtom.com/pricing) has a free daily allowance and asks for no card. Check the current limit before starting.
-
-**Done when** the risk score changes with live weather, and the demo still runs with the network off.
-
-## Phase 5: root cause and Gemini
-
-- [ ] Add `evidenceService.js`: collect events, weather, route and carrier record for a delay, each with an ID
-- [ ] Add `rcaService.js`: rank likely causes by fixed rules, including "not enough evidence"
-- [ ] Change the analysis route to take a shipment and leg ID, and load everything else from the database
-- [ ] Ask Gemini for structured JSON that cites evidence IDs, and reject claims without a valid ID
-- [ ] Save results to `AIAnalysis`, reuse them while fresh, and show the rule-based result if Gemini fails
-
-**Done when** these five test cases give the right cause:
-
-1. A real storm on the route
-2. A claimed storm with clear skies in the weather record
-3. A vehicle or vessel breakdown
-4. A customs hold
-5. Too little evidence, which must not produce a confident verdict
-
-## Phase 6: scorecards
-
-- [ ] Calculate on-time rate, average delay, fault rate and trend with database queries
-- [ ] Remove the score changes from the `SET_BLAME` reducer (bug 6)
-- [ ] Add filters for period and transport mode, and a list of the shipments behind each number
-- [ ] Add recommended actions to the dashboard, based on risk and cause
-
-**Done when** every number on a scorecard can be traced to the shipments behind it.
-
-## Phase 7: testing and demo prep
-
-- [ ] Add a browser test covering login, delay, risk, analysis and scorecard
-- [ ] Measure detection precision and recall on labelled scenarios, for the report
-- [ ] Deploy, or prepare a one-command local setup with Docker Compose
-- [ ] Write the demo script, record a backup video and rehearse twice
-- [ ] Finish the architecture diagram and API reference
-
-**Done when** two full rehearsals in a row finish without a fault.
-
-## If time runs short
-
-Phases 0, 1, 3 and 5 are the core of the project. Cut in this order:
-
-1. Live traffic data (Phase 4, already optional)
-2. Scorecard filters and drill-down (Phase 6)
-3. Public deployment; run the demo locally instead (Phase 7)
-4. OSRM routing; use great-circle distance for every leg (Phase 4)
-
-Do not put the app online without the login checks and webhook key from Phase 2.
-
-## Open decisions
-
-- [ ] College submission date
-- [ ] Team size and weekly hours (the plan assumes 16 in total)
-- [ ] Which repository is official: `optichani.AI` or `OptiChain-AI`
-- [ ] Whether the app will be hosted online. If so, whether sign-up stays open to anyone
-- [ ] What a Logistics Manager can do that an Operations User cannot
