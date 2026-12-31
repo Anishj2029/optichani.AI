@@ -12,7 +12,8 @@ const ALLOWED = {
   shared: [],
   sources: ["shared"],
   gateway: ["shared"],
-  evidence: ["mongoose", "crypto"],
+  evidence: ["shared", "mongoose", "crypto"],
+  signals: ["shared"],
   log: ["mongoose"],
   control: ["mongoose"],
 };

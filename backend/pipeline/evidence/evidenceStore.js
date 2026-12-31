@@ -3,12 +3,15 @@ const { factsFromEvent } = require("./factsFromEvent");
 
 const DUPLICATE_KEY = 11000;
 const FILL_AT_ONCE = 50;
+const HOUR = 60 * 60 * 1000;
 
 const describe = (e) => `${e.kind}${e.legId ? ` for ${e.legId}` : ` for ${e.shipmentId}`}`;
 const aboutOf = (e) => ({ evidenceId: e.evidenceId, shipmentId: e.shipmentId, legId: e.legId, source: e.source });
 
 // Keeps every fact, and a note of the facts that are missing. `gateway` is how it asks for them.
 function createEvidenceStore({ gateway, sources, log }) {
+  const reliabilityOf = Object.fromEntries(sources.map((source) => [source.name, source.reliability]));
+
   // Returns false if the fact is already stored
   async function add(fact) {
     try {
@@ -37,7 +40,8 @@ function createEvidenceStore({ gateway, sources, log }) {
   // Asks the source for one waiting fact. Returns false if the source is not working.
   async function fill(evidence) {
     const { time, latitude, longitude } = evidence.observedFor;
-    const answer = await gateway.call(evidence.source, { time, latitude, longitude });
+    // Facts stored before Phase 4 have no request of their own
+    const answer = await gateway.call(evidence.source, evidence.request ?? { time, latitude, longitude });
 
     if (answer.status === "failed") {
       await Evidence.updateOne({ _id: evidence._id, status: "waiting" }, { $set: { problem: answer.problem, lastTriedAt: new Date() } });
@@ -48,6 +52,7 @@ function createEvidenceStore({ gateway, sources, log }) {
       status: answer.status,
       value: answer.value,
       problem: answer.problem,
+      reliability: reliabilityOf[evidence.source], // may be answered from a recording since it was requested
       fetchedAt: answer.status === "ok" ? new Date() : undefined,
     });
     try {
@@ -86,6 +91,20 @@ const readEvidence = ({ shipmentId, legId, status, limit }) => {
   return Evidence.find(filter).sort({ "observedFor.time": -1, _id: -1 }).limit(limit).lean();
 };
 
+// What is known about one leg around `time`: a day of reports and outside facts, and two things
+// that stay relevant for longer, the reported delays and the normal driving time.
+const readLegEvidence = ({ shipmentId, legId, time }) => {
+  const around = { $gte: new Date(time.getTime() - 24 * HOUR), $lte: new Date(time.getTime() + HOUR) };
+  return Evidence.find({
+    shipmentId,
+    legId,
+    $or: [{ "observedFor.time": around }, { kind: "route" }, { "value.delay_hours": { $exists: true } }],
+  }).lean();
+};
+
+const lastReportTime = async ({ shipmentId, legId }) =>
+  (await Evidence.findOne({ shipmentId, legId, kind: "carrier_report" }).sort({ "observedFor.time": -1 }).lean())?.observedFor.time;
+
 const countWaiting = async () =>
   Object.fromEntries(
     (await Evidence.aggregate([{ $match: { status: "waiting" } }, { $group: { _id: "$source", count: { $sum: 1 } } }]))
@@ -94,4 +113,4 @@ const countWaiting = async () =>
 
 const forgetShipments = (shipmentIds) => Evidence.deleteMany({ shipmentId: { $in: shipmentIds } });
 
-module.exports = { createEvidenceStore, readEvidence, countWaiting, forgetShipments };
+module.exports = { createEvidenceStore, readEvidence, readLegEvidence, lastReportTime, countWaiting, forgetShipments };

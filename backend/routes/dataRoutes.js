@@ -1,6 +1,6 @@
 const express = require("express");
 const { listShipments, getShipment, listVendors, listEvents } = require("../controllers/dataController");
-const { listEvidence, listLog, listSources } = require("../controllers/pipelineController");
+const { listEvidence, listLog, listSignals, listSources } = require("../controllers/pipelineController");
 
 const router = express.Router();
 
@@ -9,6 +9,7 @@ router.get("/shipments/:id", getShipment);
 router.get("/vendors", listVendors);
 router.get("/events", listEvents);
 router.get("/evidence", listEvidence);
+router.get("/signals", listSignals);
 router.get("/pipeline/log", listLog);
 router.get("/pipeline/sources", listSources);
 

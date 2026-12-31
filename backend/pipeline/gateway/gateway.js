@@ -12,7 +12,14 @@ const sleepFor = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // `log(type, message, about, details)` records what happens. `isOutage(name)` lets someone
 // pretend that a source is down, to test or demonstrate the system.
 function createGateway({ sources, log, isOutage = async () => false, now = Date.now, sleep = sleepFor, timeLimitMs = TIME_LIMIT_MS }) {
-  const entries = new Map(sources.map((source) => [source.name, { source, breaker: createBreaker({ now }) }]));
+  const entries = new Map(sources.map((source) => [source.name, { source, breaker: createBreaker({ now }), lastCallAt: -Infinity }]));
+
+  // Some services ask for a pause between calls. A source says how long in `pauseMs`.
+  async function takeTurn(entry) {
+    const waitMs = entry.lastCallAt + (entry.source.pauseMs ?? 0) - now();
+    if (waitMs > 0) await sleep(waitMs);
+    entry.lastCallAt = now();
+  }
 
   async function callOnce(source, request) {
     const abort = new AbortController();
@@ -35,12 +42,14 @@ function createGateway({ sources, log, isOutage = async () => false, now = Date.
   //   { status: "unavailable", problem }  it will never have this fact
   //   { status: "failed", problem }       it is not working now; ask again later
   async function call(name, request) {
-    const { source, breaker } = entries.get(name);
+    const entry = entries.get(name);
+    const { source, breaker } = entry;
     const note = (type, message, details) => log(type, message, { source: name }, details);
     const outage = await isOutage(name);
     let problem = "Blocked after repeated failures";
 
     for (let attempt = 0; breaker.tryCall(); attempt++) {
+      if (!outage) await takeTurn(entry);
       const started = now();
       let value;
       let error;

@@ -1,7 +1,5 @@
 const crypto = require("crypto");
-const { positionAt } = require("./position");
-
-const HOUR = 60 * 60 * 1000;
+const { positionAt } = require("../shared/position");
 
 const idFor = (...parts) => `ev-${crypto.createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 24)}`;
 
@@ -20,6 +18,7 @@ function factsFromEvent(event, leg, sources, now = new Date()) {
     reason: event.reason,
     severity: event.severity,
     message: event.message,
+    leg_status: event.legStatus,
     provenance: event.provenance,
   };
   for (const field of Object.keys(value)) if (value[field] == null) delete value[field];
@@ -37,19 +36,22 @@ function factsFromEvent(event, leg, sources, now = new Date()) {
     fetchedAt: event.receivedAt,
   };
 
-  // One fact per source, leg and hour is enough, however many events arrive
-  const hour = Math.round(time.getTime() / HOUR);
-  const outside = sources.map((source) => ({
-    ...about,
-    evidenceId: idFor(source.kind, source.name, event.shipmentId, event.legId ?? "", hour, position?.basis ?? "unknown"),
-    kind: source.kind,
-    source: source.name,
-    observedFor: { time, ...position },
-    status: position ? "waiting" : "unavailable",
-    problem: position ? undefined : "The position is unknown: neither the event nor the leg has coordinates",
-    reliability: source.reliability,
-    requestedAt: now,
-  }));
+  // Each source knows which legs it can say something about, and what to ask. Questions that are the
+  // same get the same ID, so one weather fact serves a whole hour, however many events arrive.
+  const outside = sources.flatMap((source) =>
+    source.questions({ time, position, leg }).map(({ request, observedFor, same, problem }) => ({
+      ...about,
+      evidenceId: idFor(source.kind, source.name, event.shipmentId, event.legId ?? "", ...same),
+      kind: source.kind,
+      source: source.name,
+      request,
+      observedFor,
+      status: problem ? "unavailable" : "waiting",
+      problem,
+      reliability: source.reliability,
+      requestedAt: now,
+    }))
+  );
 
   return [report, ...outside];
 }

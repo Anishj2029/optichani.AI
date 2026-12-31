@@ -29,6 +29,7 @@ const TYPE_ICON = {
 
 function StatusDot({ status }) {
   const map = {
+    delivered: "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]",
     completed: "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]",
     on_track:  "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]",
     delayed:   "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.5)]",
@@ -40,6 +41,7 @@ function StatusDot({ status }) {
 
 function StatusBadge({ status }) {
   const map = {
+    delivered: { label: "Delivered", cls: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" },
     completed: { label: "Completed", cls: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" },
     on_track:  { label: "On Track",  cls: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" },
     delayed:   { label: "Delayed",   cls: "bg-rose-500/10 text-rose-400 border border-rose-500/20" },
@@ -183,7 +185,7 @@ export default function ShipmentTracker() {
           const isOpen     = expanded === s.id;
           const isDelayed  = s.status === "delayed";
           const isAtRisk   = !isDelayed && s.legs.some((l) => l.status === "at_risk");
-          const cardStatus = isDelayed ? "delayed" : isAtRisk ? "at_risk" : "on_track";
+          const cardStatus = s.status === "delivered" ? "delivered" : isDelayed ? "delayed" : isAtRisk ? "at_risk" : "on_track";
 
           return (
             <div

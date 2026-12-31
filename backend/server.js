@@ -189,6 +189,7 @@ if (require.main === module) {
     console.log(`  Manual hook:  POST /webhook`);
     console.log(`  Reset demo:   POST /reset`);
     console.log(`  Health check: GET  /status\n`);
+    if (process.env.RECORDED_ANSWERS === "true") console.log("  Using recorded answers: weather, routes and holidays are not live\n");
   });
 }
 

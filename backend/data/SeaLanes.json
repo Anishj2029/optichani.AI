@@ -1,0 +1,43 @@
+{
+  "points": {
+    "South of Sri Lanka": [5.5, 80.5],
+    "East of Sri Lanka": [7.5, 82.4],
+    "Off Muscat": [24.2, 59.5],
+    "Gulf of Oman": [25.3, 57.2],
+    "Strait of Hormuz": [26.5, 56.55],
+    "Off Dubai": [25.7, 55.0],
+    "Off Salalah": [16.0, 55.0],
+    "Off Ras al Hadd": [22.5, 60.5],
+    "Eight Degree Channel": [7.6, 73.0],
+    "Off Socotra": [13.3, 52.0],
+    "Gulf of Aden": [12.3, 46.0],
+    "Bab el Mandeb": [12.6, 43.3],
+    "Southern Red Sea": [15.5, 41.5],
+    "Red Sea": [20.0, 38.5],
+    "Northern Red Sea": [27.3, 34.3],
+    "Gulf of Suez": [29.0, 32.8],
+    "Off Port Said": [31.6, 32.4],
+    "Off Crete": [34.2, 24.0],
+    "Off Malta": [35.6, 15.0],
+    "Strait of Sicily": [37.4, 11.0],
+    "Off Algiers": [37.3, 3.5],
+    "Alboran Sea": [36.1, -3.0],
+    "Strait of Gibraltar": [35.95, -5.6],
+    "Off Cape St Vincent": [36.7, -9.4],
+    "Off Finisterre": [43.4, -9.9],
+    "Off Ushant": [48.8, -5.9],
+    "English Channel": [50.1, -1.5],
+    "Strait of Dover": [51.0, 1.5],
+    "Southern North Sea": [52.4, 3.4],
+    "German Bight": [54.0, 7.5]
+  },
+  "routes": {
+    "SH-001-L2": ["Off Ras al Hadd", "Off Muscat", "Gulf of Oman", "Strait of Hormuz", "Off Dubai"],
+    "SH-002-L2": ["East of Sri Lanka", "South of Sri Lanka"],
+    "SH-002-L3": ["Eight Degree Channel", "Off Socotra", "Gulf of Aden", "Bab el Mandeb", "Southern Red Sea", "Red Sea", "Northern Red Sea", "Gulf of Suez", "Off Port Said", "Off Crete", "Off Malta", "Strait of Sicily", "Off Algiers", "Alboran Sea", "Strait of Gibraltar", "Off Cape St Vincent", "Off Finisterre", "Off Ushant", "English Channel", "Strait of Dover"],
+    "SH-003-L2": ["Off Socotra", "Gulf of Aden", "Bab el Mandeb", "Southern Red Sea", "Red Sea", "Northern Red Sea", "Gulf of Suez"],
+    "SH-003-L3": ["Off Port Said", "Off Crete", "Off Malta", "Strait of Sicily", "Off Algiers", "Alboran Sea", "Strait of Gibraltar", "Off Cape St Vincent", "Off Finisterre", "Off Ushant", "English Channel", "Strait of Dover", "Southern North Sea", "German Bight"],
+    "SH-004-L2": ["Off Ras al Hadd", "Off Muscat", "Gulf of Oman", "Strait of Hormuz", "Off Dubai"],
+    "SH-004-L3": ["Off Dubai", "Strait of Hormuz", "Gulf of Oman", "Off Muscat", "Off Ras al Hadd", "Off Salalah", "Gulf of Aden", "Bab el Mandeb", "Southern Red Sea", "Red Sea", "Northern Red Sea", "Gulf of Suez", "Off Port Said", "Off Crete", "Off Malta", "Strait of Sicily", "Off Algiers", "Alboran Sea", "Strait of Gibraltar", "Off Cape St Vincent", "Off Finisterre", "Off Ushant", "English Channel"]
+  }
+}
