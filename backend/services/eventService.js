@@ -120,4 +120,4 @@ function ingestEvent(rawEvent, options) {
 
 const resetSampleData = () => inOrder(() => restoreSampleData());
 
-module.exports = { ingestEvent, resetSampleData };
+module.exports = { inOrder, ingestEvent, resetSampleData };

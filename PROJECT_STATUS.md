@@ -19,6 +19,9 @@ MongoDB and read by the dashboard, and the [README](README.md#api) lists the new
 **Update, Phase 2.** Bugs 8 and 14 are fixed. Every route except sign-up, login and the health checks
 now needs a login, a live feed ticket or a webhook signature.
 
+**Update, Phase 3.** The analysis pipeline exists, with Open-Meteo weather as its first outside source. It
+collects evidence but does not judge it yet.
+
 The rest of this page describes the code as it was on the audit date.
 
 This replaces the findings in `audit/`, which describe an earlier version of the code. For

@@ -1,6 +1,8 @@
 const Shipment = require("../models/Shipment");
 const ShipmentEvent = require("../models/ShipmentEvent");
 const Vendor = require("../models/Vendor");
+const { forgetShipments, logEntry } = require("../pipeline");
+const places = require("../data/Places.json"); // city-level coordinates for warehouses and factories
 const sampleShipments = require("../data/Shipment.json");
 const sampleVendors = require("../data/Vendors.json");
 
@@ -28,6 +30,8 @@ function buildSampleData(now = new Date()) {
       type: l.type,
       origin: l.origin,
       destination: l.destination,
+      originLocation: places[l.origin],
+      destinationLocation: places[l.destination],
       promisedETA: moved(l.promised_eta),
       actualETA: moved(l.actual_eta),
       departedAt: moved(l.departed_at),
@@ -74,19 +78,22 @@ function buildSampleData(now = new Date()) {
   return { shipments, vendors };
 }
 
-// Puts the sample shipments and vendors back to their starting state and removes the events
-// recorded against them. Any other shipment, vendor or event is left alone.
+// Puts the sample shipments and vendors back to their starting state and removes the events and
+// evidence recorded against them. Any other shipment, vendor or event is left alone.
 async function restoreSampleData(now) {
   const { shipments, vendors } = buildSampleData(now);
   const shipmentIds = shipments.map((s) => s.shipmentId);
 
   await ShipmentEvent.deleteMany({ shipmentId: { $in: shipmentIds } });
+  await forgetShipments(shipmentIds);
   await Shipment.bulkWrite(
     shipments.map((s) => ({ replaceOne: { filter: { shipmentId: s.shipmentId }, replacement: s, upsert: true } }))
   );
   await Vendor.bulkWrite(
     vendors.map((v) => ({ replaceOne: { filter: { vendorId: v.vendorId }, replacement: v, upsert: true } }))
   );
+
+  await logEntry("demo.reset", "The sample shipments were put back to their starting state");
 
   return { shipments: shipments.length, vendors: vendors.length };
 }

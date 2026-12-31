@@ -1,0 +1,97 @@
+const Evidence = require("./Evidence");
+const { factsFromEvent } = require("./factsFromEvent");
+
+const DUPLICATE_KEY = 11000;
+const FILL_AT_ONCE = 50;
+
+const describe = (e) => `${e.kind}${e.legId ? ` for ${e.legId}` : ` for ${e.shipmentId}`}`;
+const aboutOf = (e) => ({ evidenceId: e.evidenceId, shipmentId: e.shipmentId, legId: e.legId, source: e.source });
+
+// Keeps every fact, and a note of the facts that are missing. `gateway` is how it asks for them.
+function createEvidenceStore({ gateway, sources, log }) {
+  // Returns false if the fact is already stored
+  async function add(fact) {
+    try {
+      await Evidence.create(fact);
+    } catch (error) {
+      if (error.code === DUPLICATE_KEY) return false;
+      if (error.name !== "ValidationError") throw error;
+      // A mistake in our own code. Trying again would fail the same way, so it is recorded instead.
+      console.error("[pipeline] Evidence rejected:", error.message);
+      await log("evidence.rejected", `Rejected ${describe(fact)}: ${error.message}`, aboutOf(fact));
+      return false;
+    }
+    const messages = {
+      ok: `Stored ${describe(fact)}`,
+      waiting: `Waiting for ${describe(fact)}`,
+      unavailable: `No ${describe(fact)}: ${fact.problem}`,
+    };
+    await log(`evidence.${fact.status === "ok" ? "stored" : fact.status}`, messages[fact.status], aboutOf(fact), { value: fact.value });
+    return true;
+  }
+
+  async function addFromEvent(event, leg) {
+    for (const fact of factsFromEvent(event, leg, sources)) await add(fact);
+  }
+
+  // Asks the source for one waiting fact. Returns false if the source is not working.
+  async function fill(evidence) {
+    const { time, latitude, longitude } = evidence.observedFor;
+    const answer = await gateway.call(evidence.source, { time, latitude, longitude });
+
+    if (answer.status === "failed") {
+      await Evidence.updateOne({ _id: evidence._id, status: "waiting" }, { $set: { problem: answer.problem, lastTriedAt: new Date() } });
+      return false;
+    }
+
+    evidence.set({
+      status: answer.status,
+      value: answer.value,
+      problem: answer.problem,
+      fetchedAt: answer.status === "ok" ? new Date() : undefined,
+    });
+    try {
+      await evidence.save();
+    } catch (error) {
+      if (error.name === "DocumentNotFoundError") return true; // removed by a reset in the meantime
+      throw error;
+    }
+
+    const lateByMs = Date.now() - evidence.requestedAt;
+    await log(
+      answer.status === "ok" ? "evidence.filled" : "evidence.unavailable",
+      answer.status === "ok"
+        ? `Got ${describe(evidence)}, as it was at ${time.toISOString()}`
+        : `No ${describe(evidence)}: ${answer.problem}`,
+      aboutOf(evidence),
+      { value: answer.value, waitedMs: lateByMs }
+    );
+    return true;
+  }
+
+  // Asks one source for the facts that are still missing: first those never asked for, then
+  // those whose last try is longest ago, so that one difficult fact cannot hold up the rest.
+  async function fillGaps(source) {
+    for (let count = 0; count < FILL_AT_ONCE && gateway.canCall(source); count++) {
+      const next = await Evidence.findOne({ status: "waiting", source }).sort({ lastTriedAt: 1, requestedAt: 1, _id: 1 });
+      if (!next || !(await fill(next))) return;
+    }
+  }
+
+  return { add, addFromEvent, fillGaps };
+}
+
+const readEvidence = ({ shipmentId, legId, status, limit }) => {
+  const filter = Object.fromEntries(Object.entries({ shipmentId, legId, status }).filter(([, v]) => v !== undefined));
+  return Evidence.find(filter).sort({ "observedFor.time": -1, _id: -1 }).limit(limit).lean();
+};
+
+const countWaiting = async () =>
+  Object.fromEntries(
+    (await Evidence.aggregate([{ $match: { status: "waiting" } }, { $group: { _id: "$source", count: { $sum: 1 } } }]))
+      .map(({ _id, count }) => [_id, count])
+  );
+
+const forgetShipments = (shipmentIds) => Evidence.deleteMany({ shipmentId: { $in: shipmentIds } });
+
+module.exports = { createEvidenceStore, readEvidence, countWaiting, forgetShipments };

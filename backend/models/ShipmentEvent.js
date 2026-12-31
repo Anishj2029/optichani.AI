@@ -27,11 +27,14 @@ const shipmentEventSchema = new mongoose.Schema(
     // False until the shipment has been updated too. If the server stops in between,
     // sending the event again finishes the job.
     applied: { type: Boolean, default: false },
+    // True once the analysis pipeline has turned the event into evidence
+    inPipeline: { type: Boolean },
   },
   { timestamps: true }
 );
 
 shipmentEventSchema.index({ receivedAt: -1 });
+shipmentEventSchema.index({ inPipeline: 1, _id: 1 });
 shipmentEventSchema.index({ shipmentId: 1, receivedAt: -1 });
 
 module.exports = mongoose.model("ShipmentEvent", shipmentEventSchema);

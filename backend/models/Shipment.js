@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 
+const coordinates = { latitude: { type: Number }, longitude: { type: Number } };
+
 const legSchema = new mongoose.Schema({
   legId: { type: String, required: true }, // e.g. SH-001-L1
   sequence: { type: Number, required: true },
@@ -8,6 +10,8 @@ const legSchema = new mongoose.Schema({
   type: { type: String }, // road, sea, air
   origin: { type: String },
   destination: { type: String },
+  originLocation: coordinates,
+  destinationLocation: coordinates,
   promisedETA: { type: Date },
   actualETA: { type: Date },
   departedAt: { type: Date },

@@ -57,6 +57,9 @@ Each layer is a folder in `backend/pipeline/`. It reads only what the layer abov
 | Root cause engine | `engines/rootCause/` | Signals and the probability tables | Probability of each cause | Touch the database or network |
 | Event log | `log/` | What every layer did | An ordered history | Change or delete an entry |
 
+Two small folders sit beside them: `shared/` has the error types and the web request helper, and `control/` the
+test outage switch. `pipeline/index.js` connects the layers, and is the only file the rest of the app imports.
+
 An automated test reads the imports and fails if one layer reaches into another. All layers run in the
 existing backend process. Separate services would add work without making the answer any better.
 
@@ -64,13 +67,13 @@ existing backend process. Separate services would add work without making the an
 
 | Field | Example |
 | --- | --- |
-| `evidenceId` | `ev-01J...` |
+| `evidenceId` | `ev-4f0c...`, made from what the fact is about, so it is never stored twice |
 | `kind`, `source` | `weather`, `open-meteo` |
 | `shipmentId`, `legId` | `SH-003`, `SH-003-L2` |
-| `observedFor` | The time and place the fact describes |
+| `observedFor` | The time and place the fact describes, and whether the place was reported or estimated |
 | `fetchedAt` | When we got it |
-| `value` | `{ "wind_kmh": 12, "rain_mm": 0 }` |
-| `reliability` | `measured`, `reported` or `recorded` (replayed for a demo) |
+| `value` | `{ "max_wind_kmh": 12, "precipitation_mm": 0 }`, the worst of the 6 hours before |
+| `reliability` | `measured`, `modelled` (such as weather), `reported` or `recorded` (replayed for a demo) |
 | `status` | `ok`, `waiting` (will be fetched later) or `unavailable` (never will be) |
 
 ### When a source fails
@@ -84,7 +87,8 @@ existing backend process. Separate services would add work without making the an
 
 Time-outs, network errors, 5xx answers and 429 (too many requests) count as failures. Other 4xx answers mean
 our request is wrong: they are logged as bugs and do not block the source. The `waiting` list is kept in
-MongoDB, so it survives a restart.
+MongoDB, so it survives a restart. The blocked state is not: after a restart, a source that is still down fails
+3 times again and is blocked again.
 
 ### How a cause is found
 
@@ -141,14 +145,14 @@ Rules:
 
 ## Phase 3: data pipeline
 
-- [ ] Define the evidence record and check every record against it
-- [ ] Build the event log: added to, never edited
-- [ ] Build the gateway: time limits, retries, and blocking after 3 failures in a row
-- [ ] Keep the `waiting` list in MongoDB, and fill gaps when a source returns
-- [ ] Add origin and destination coordinates to every leg
-- [ ] Connect Open-Meteo weather as the first source
-- [ ] Record existing carrier events as evidence too, without changing the webhook
-- [ ] Add the test that keeps the layers apart
+- [x] Define the evidence record and check every record against it
+- [x] Build the event log: added to, never edited
+- [x] Build the gateway: time limits, retries, and blocking after 3 failures in a row
+- [x] Keep the `waiting` list in MongoDB, and fill gaps when a source returns
+- [x] Add origin and destination coordinates to every leg
+- [x] Connect Open-Meteo weather as the first source
+- [x] Record existing carrier events as evidence too, without changing the webhook
+- [x] Add the test that keeps the layers apart
 
 **Done when** weather is switched off, the app carries on, and the gap is filled for the right time once weather
 returns, with every step in the event log.

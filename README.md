@@ -83,6 +83,34 @@ in `backend/.env` as `GEMINI_API_KEY` and restart the backend.
 
 Every `VITE_` value ends up in the browser, so never put a secret in one.
 
+## Analysis pipeline
+
+For every carrier event, the backend collects evidence in the background. For now that is what the carrier
+said, and the weather at that place in the hours before the event. The next phases add more sources, and the
+engines that work out risk and cause. Nothing of this is on the dashboard yet, so look at it from `backend/`:
+
+```bash
+npm run pipeline -- evidence          # what is known, waiting or unavailable
+npm run pipeline -- log               # everything that happened, in order
+npm run pipeline -- log SH-003        # the same for one shipment
+```
+
+To see how it copes with a failing service:
+
+```bash
+npm run pipeline -- outage open-meteo on
+npm run send-delay -- SH-005 SH-005-L1 3 weather
+npm run pipeline -- outage open-meteo off
+```
+
+The weather service is blocked after 3 failures, and the missing fact waits. A test call goes out after 1
+minute, then after 2, 4, 8 and 15 minutes. When it works, the weather is fetched for the time of the delay.
+
+Each folder in `backend/pipeline/` is one layer, and a test keeps them apart. The
+[roadmap](ROADMAP.md#the-pipeline) describes the design.
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/), free for non-commercial use. It needs no key.
+
 ## Roles
 
 | Role | Can do |
@@ -102,6 +130,9 @@ Roles are changed only with `npm run set-role`, by someone with access to the se
 | `GET /api/shipments`, `/api/shipments/:id` | Signed in | All shipments with their legs, or one |
 | `GET /api/vendors` | Signed in | All vendors |
 | `GET /api/events` | Signed in | Events, newest first. Filters: `shipment_id`, `kind=delay`, `limit` (1 to 200, default 50) |
+| `GET /api/evidence` | Signed in | Evidence, newest first. Filters: `shipment_id`, `leg_id`, `status`, `limit` |
+| `GET /api/pipeline/log` | Signed in | What the pipeline did, newest first. Filters: `shipment_id`, `limit` |
+| `GET /api/pipeline/sources` | Signed in | Whether each source is working or blocked, and how many facts wait for it |
 | `POST /api/analyze/...` | Signed in | AI analysis |
 | `POST /api/auth/stream-ticket` | Signed in | A ticket for the live feed. It works once, within 30 seconds |
 | `GET /events?ticket=...` | Ticket holder | Live feed of events |
@@ -156,4 +187,5 @@ Gemini key. GitHub runs the same checks on every pull request.
 
 - Sign-up is open: anyone who finds the address can create an account and see every shipment.
 - Serve both parts over HTTPS, and set `FRONTEND_ORIGIN`, `VITE_BACKEND_URL` and `TRUST_PROXY`.
-- Run one backend instance. Live feed tickets, rate limits and event order are kept in its memory.
+- Run one backend instance. Live feed tickets, rate limits, event order and blocked
+  sources are kept in its memory.

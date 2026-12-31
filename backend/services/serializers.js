@@ -77,4 +77,44 @@ const toApiEvent = (e) => ({
   provenance: e.provenance,
 });
 
-module.exports = { toApiShipment, toApiVendor, toApiEvent };
+const toApiEvidence = (e) => ({
+  id: e.evidenceId,
+  kind: e.kind,
+  source: e.source,
+  shipment_id: e.shipmentId,
+  leg_id: e.legId,
+  observed_for: {
+    time: e.observedFor.time,
+    lat: e.observedFor.latitude,
+    lng: e.observedFor.longitude,
+    basis: e.observedFor.basis,
+  },
+  status: e.status,
+  problem: e.problem,
+  value: e.value,
+  reliability: e.reliability,
+  requested_at: e.requestedAt,
+  fetched_at: e.fetchedAt,
+});
+
+const toApiLogEntry = (entry) => ({
+  at: entry.at,
+  type: entry.type,
+  message: entry.message,
+  source: entry.source,
+  shipment_id: entry.shipmentId,
+  leg_id: entry.legId,
+  evidence_id: entry.evidenceId,
+  details: entry.details,
+});
+
+const toApiSource = (s) => ({
+  name: s.name,
+  kind: s.kind,
+  state: s.state, // working | blocked | testing
+  failures_in_a_row: s.failures,
+  next_test_at: s.nextTestAt,
+  waiting: s.waiting, // facts still to be fetched
+});
+
+module.exports = { toApiShipment, toApiVendor, toApiEvent, toApiEvidence, toApiLogEntry, toApiSource };
