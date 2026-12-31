@@ -11,10 +11,11 @@ let server;
 let get;
 let getJson;
 let post;
+let sendEvent;
 
 before(async () => {
   server = await startApp();
-  ({ get, getJson, post } = server);
+  ({ get, getJson, post, sendEvent } = server);
 });
 after(() => server.stop());
 beforeEach(async () => {
@@ -40,7 +41,8 @@ const legOf = (shipment, id) => shipment.legs.find((l) => l.leg_id === id);
 // delay comes after 5 seconds, so tests using this must be quicker than that.
 async function openFeed() {
   const abort = new AbortController();
-  const res = await fetch(`${server.base}/events`, { signal: abort.signal });
+  const { ticket } = await (await post("/api/auth/stream-ticket")).json();
+  const res = await fetch(`${server.base}/events?ticket=${ticket}`, { signal: abort.signal });
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let text = "";
   const messages = () =>
@@ -82,9 +84,9 @@ describe("reading data", () => {
   });
 
   test("events come newest first, with filters and a limit", async () => {
-    await post("/webhook", delay);
-    await post("/webhook", { ...delay, eventId: "carrier-2", shipment_id: "SH-001", leg_id: "SH-001-L2" });
-    await post("/webhook", { eventId: "gps-1", shipment_id: "SH-001", eventType: "gps_update", location: { lat: 1, lng: 2 }, speed_kmh: 40 });
+    await sendEvent(delay);
+    await sendEvent({ ...delay, eventId: "carrier-2", shipment_id: "SH-001", leg_id: "SH-001-L2" });
+    await sendEvent({ eventId: "gps-1", shipment_id: "SH-001", eventType: "gps_update", location: { lat: 1, lng: 2 }, speed_kmh: 40 });
 
     const ids = async (query) => (await getJson(`/api/events${query}`)).map((e) => e.id);
     assert.deepEqual(await ids(""), ["gps-1", "carrier-2", "carrier-1"]);
@@ -100,7 +102,7 @@ describe("reading data", () => {
 
 describe("receiving a delay", () => {
   test("saves the event and updates the shipment", async () => {
-    const res = await post("/webhook", delay);
+    const res = await sendEvent(delay);
     assert.equal(res.status, 200);
     assert.equal((await res.json()).status, "ok");
 
@@ -121,30 +123,30 @@ describe("receiving a delay", () => {
 
   test("records and announces a repeated event once", async () => {
     const feed = await openFeed();
-    const replies = await Promise.all([1, 2, 3, 4, 5].map(() => post("/webhook", delay)));
+    const replies = await Promise.all([1, 2, 3, 4, 5].map(() => sendEvent(delay)));
     const statuses = (await Promise.all(replies.map((r) => r.json()))).map((r) => r.status);
     assert.deepEqual(statuses.sort(), ["duplicate", "duplicate", "duplicate", "duplicate", "ok"]);
     assert.equal(await ShipmentEvent.countDocuments(), 1);
 
-    await post("/webhook", { shipment_id: "SH-001", eventType: "gps_update" });
+    await sendEvent({ shipment_id: "SH-001", eventType: "gps_update" });
     await feed.waitFor("gps_update");
     assert.equal(feed.count("delay"), 1);
     feed.close();
   });
 
   test("finishes an event that was saved before the server stopped", async () => {
-    await post("/webhook", delay);
+    await sendEvent(delay);
     await restoreShipmentOnly("SH-005");
     await ShipmentEvent.updateOne({ eventId: "carrier-1" }, { applied: false });
 
-    assert.equal((await (await post("/webhook", delay)).json()).status, "ok");
+    assert.equal((await (await sendEvent(delay)).json()).status, "ok");
     assert.equal((await getJson("/api/shipments/SH-005")).status, "delayed");
     assert.equal(await ShipmentEvent.countDocuments(), 1);
   });
 
   test("a later delay replaces the earlier one completely", async () => {
-    await post("/webhook", delay);
-    await post("/webhook", { shipment_id: "SH-005", leg_id: "SH-005-L2", delay_hours: 9 });
+    await sendEvent(delay);
+    await sendEvent({ shipment_id: "SH-005", leg_id: "SH-005-L2", delay_hours: 9 });
     const late = legOf(await getJson("/api/shipments/SH-005"), "SH-005-L2");
     assert.equal(late.delay_hours, 9);
     assert.equal(late.reason, null);
@@ -152,8 +154,8 @@ describe("receiving a delay", () => {
   });
 
   test("does not mark finished or already delayed legs as at risk", async () => {
-    await post("/webhook", { shipment_id: "SH-001", leg_id: "SH-001-L3", delay_hours: 2 });
-    await post("/webhook", {
+    await sendEvent({ shipment_id: "SH-001", leg_id: "SH-001-L3", delay_hours: 2 });
+    await sendEvent({
       shipment_id: "SH-001",
       leg_id: "SH-001-L2",
       delay_hours: 2,
@@ -165,7 +167,7 @@ describe("receiving a delay", () => {
 
   test("sends the saved event and shipment to open dashboards", async () => {
     const feed = await openFeed();
-    await post("/webhook", delay);
+    await sendEvent(delay);
     const message = await feed.waitFor("delay");
     feed.close();
     assert.equal(message.event.id, "carrier-1");
@@ -173,7 +175,7 @@ describe("receiving a delay", () => {
   });
 
   test("a GPS update is saved without delaying the shipment", async () => {
-    await post("/webhook", { eventId: "gps-1", shipment_id: "SH-001", eventType: "gps_update", location: { lat: 1, lng: 2 }, speed_kmh: 40 });
+    await sendEvent({ eventId: "gps-1", shipment_id: "SH-001", eventType: "gps_update", location: { lat: 1, lng: 2 }, speed_kmh: 40 });
     assert.equal((await getJson("/api/shipments/SH-001")).status, "on_track");
     const saved = await ShipmentEvent.findOne({ eventId: "gps-1" }).lean();
     assert.equal(saved.location.latitude, 1);
@@ -188,7 +190,7 @@ describe("receiving a delay", () => {
   ];
   for (const [name, body, status] of refused) {
     test(`refuses ${name} and saves nothing`, async () => {
-      const res = await post("/webhook", body);
+      const res = await sendEvent(body);
       assert.equal(res.status, status);
       assert.match(res.headers.get("content-type"), /json/);
       assert.equal(await ShipmentEvent.countDocuments(), 0);
@@ -199,8 +201,8 @@ describe("receiving a delay", () => {
 describe("reset", () => {
   test("restores the sample records and leaves other data alone", async () => {
     await Shipment.create({ shipmentId: "REAL-1", status: "on_track", legs: [{ legId: "REAL-1-L1", sequence: 1, vendorId: "V-9" }] });
-    await post("/webhook", delay);
-    await post("/webhook", { eventId: "real-1", shipment_id: "REAL-1", leg_id: "REAL-1-L1", delay_hours: 1 });
+    await sendEvent(delay);
+    await sendEvent({ eventId: "real-1", shipment_id: "REAL-1", leg_id: "REAL-1-L1", delay_hours: 1 });
 
     assert.equal((await post("/reset")).status, 200);
 
@@ -219,7 +221,7 @@ describe("when the database is down", () => {
     for (const path of ["/api/shipments", "/api/vendors", "/api/events"]) {
       assert.equal((await get(path)).status, 503);
     }
-    assert.equal((await post("/webhook", delay)).status, 503);
+    assert.equal((await sendEvent(delay)).status, 503);
     assert.equal((await getJson("/status")).database, "unavailable");
     assert.ok(Date.now() - started < 1000);
 

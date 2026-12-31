@@ -18,7 +18,7 @@ const buildIndexes = () =>
 // Once connected, the driver reconnects by itself after an outage.
 const connectDB = async () => {
   if (!process.env.MONGO_URI) {
-    console.error("Error: MONGO_URI is not set. Copy .env.example to .env and fill it in.");
+    console.error("Error: MONGO_URI is not set. Run: npm run setup");
     process.exit(1);
   }
 

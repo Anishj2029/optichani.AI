@@ -8,7 +8,7 @@ dotenv.config();
 
 async function seed() {
   if (!process.env.MONGO_URI) {
-    throw new Error("MONGO_URI is not set. Copy .env.example to .env first.");
+    throw new Error("MONGO_URI is not set. Run: npm run setup");
   }
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
   const { shipments, vendors } = await restoreSampleData();

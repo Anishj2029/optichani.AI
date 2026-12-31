@@ -2,7 +2,9 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 
 process.env.JWT_SECRET = "test-secret";
+process.env.WEBHOOK_SECRET = "test-webhook-secret";
 const app = require("../server");
+const { signatureHeaders } = require("../services/webhookSignature");
 
 // The app is running, but MongoDB has not answered yet.
 let server;
@@ -18,6 +20,7 @@ after(() => {
 });
 
 const quickly = (path, options) => fetch(base + path, { ...options, signal: AbortSignal.timeout(1000) });
+const event = '{"shipment_id":"SH-001","leg_id":"SH-001-L1","delay_hours":1}';
 const json = { method: "POST", headers: { "Content-Type": "application/json" } };
 
 for (const [path, options] of [
@@ -25,7 +28,7 @@ for (const [path, options] of [
   ["/api/vendors"],
   ["/api/events"],
   ["/api/auth/login", { ...json, body: '{"email":"a@x.test","password":"pw"}' }],
-  ["/webhook", { ...json, body: '{"shipment_id":"SH-001","leg_id":"SH-001-L1","delay_hours":1}' }],
+  ["/webhook", { method: "POST", headers: signatureHeaders(event, process.env.WEBHOOK_SECRET), body: event }],
   ["/reset", json],
 ]) {
   test(`${path} answers 503 at once`, async () => assert.equal((await quickly(path, options)).status, 503));

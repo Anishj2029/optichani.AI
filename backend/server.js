@@ -6,7 +6,12 @@ const authRoutes = require("./routes/authRoutes");
 const { scriptedEvents } = require("./webhook-events");
 const dataRoutes = require("./routes/dataRoutes");
 const { ingestEvent, resetSampleData } = require("./services/eventService");
+const { checkSecrets } = require("./config/secrets");
+const { redeemTicket } = require("./services/streamTickets");
 const { requireDb } = require("./middleware/requireDb");
+const { protect, allowRoles } = require("./middleware/authMiddleware");
+const { verifyWebhook } = require("./middleware/verifyWebhook");
+const { apiLimit, analysisLimit, webhookLimit } = require("./middleware/rateLimits");
 const { errorHandler } = require("./middleware/errorHandler");
 
 dotenv.config();
@@ -14,16 +19,29 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-// Open CORS
-app.use(cors({ origin: "*" }));
+// A feed is closed after this long. The dashboard reconnects with a new ticket, which only an
+// account that still exists can get.
+const FEED_LIFETIME_MS = 60 * 60 * 1000;
+
+// Behind a proxy (Render, Nginx), set TRUST_PROXY to the number of proxies. Otherwise every
+// visitor seems to come from the proxy's address and shares one rate limit.
+if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY));
+
+// Only these websites may call the API from a browser
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173").split(",").map((o) => o.trim());
+app.use(cors({ origin: allowedOrigins }));
+
+// Before express.json(), because the signature check needs the body exactly as it was sent
+app.post("/webhook", webhookLimit, express.raw({ type: () => true }), verifyWebhook, requireDb, receiveEvent);
 
 app.use(express.json());
 
 // --- API Routes ---
-app.use("/api/auth", requireDb, authRoutes);
+app.use("/api", apiLimit, requireDb);
+app.use("/api/auth", authRoutes);
 const analyzeRoutes = require("./routes/analyzeRoutes");
-app.use("/api/analyze", analyzeRoutes);
-app.use("/api", requireDb, dataRoutes);
+app.use("/api/analyze", protect, analysisLimit, analyzeRoutes);
+app.use("/api", protect, dataRoutes);
 
 // --- SSE client registry ---
 let clients = [];
@@ -43,6 +61,10 @@ function broadcast(event) {
 
 // --- SSE endpoint ---
 app.get("/events", (req, res) => {
+  if (!redeemTicket(req.query.ticket)) {
+    return res.status(401).json({ message: "Missing, used or expired ticket" });
+  }
+
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
@@ -59,27 +81,29 @@ app.get("/events", (req, res) => {
   const heartbeat = setInterval(() => {
     try { res.write(": ping\n\n"); } catch (_) { clearInterval(heartbeat); }
   }, 25000);
+  const lifetime = setTimeout(() => res.end(), FEED_LIFETIME_MS);
 
-  // Start demo on first ever connection
+  // Start demo when the first signed-in dashboard connects
   if (!demoStarted && isDbReady()) startDemoScript();
 
   req.on("close", () => {
     clearInterval(heartbeat);
+    clearTimeout(lifetime);
     clients = clients.filter((c) => c !== res);
     console.log(`[SSE] client disconnected — total: ${clients.length}`);
   });
 });
 
-// --- Manual webhook endpoint ---
-app.post("/webhook", requireDb, async (req, res, next) => {
+// --- Carrier webhook ---
+async function receiveEvent(req, res, next) {
   try {
     const rawEvent = req.body;
     // ensure message default exists before normalization
     if (!rawEvent.message && rawEvent.delay_hours !== undefined) {
-      rawEvent.message = "Manual delay reported via webhook";
+      rawEvent.message = "Delay reported via webhook";
     }
 
-    const { eventId, validation, message } = await ingestEvent(rawEvent, { source: "manual", provider: "webhook" });
+    const { eventId, validation, message } = await ingestEvent(rawEvent, { source: "webhook", provider: "webhook" });
     if (message) broadcast(message);
     res.json({ status: message ? "ok" : "duplicate", eventId, validation });
   } catch (error) {
@@ -88,10 +112,10 @@ app.post("/webhook", requireDb, async (req, res, next) => {
     }
     next(error);
   }
-});
+}
 
 // --- Reset endpoint ---
-app.post("/reset", requireDb, async (req, res, next) => {
+app.post("/reset", requireDb, protect, allowRoles("Admin"), async (req, res, next) => {
   try {
     stopDemoScript();
     await resetSampleData();
@@ -146,6 +170,7 @@ app.use(errorHandler);
 
 // Tests import `app` without opening the port or connecting to the database.
 if (require.main === module) {
+  checkSecrets();
   connectDB();
   app.listen(PORT, () => {
     console.log(`\n✓ BlameChain backend running on port ${PORT}`);

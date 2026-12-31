@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
-import { useApp } from "./context/AppContext";
+import { AppProvider, useApp } from "./context/AppContext";
 import ShipmentTracker from "./components/ShipmentTracker";
 import VendorScorecard from "./components/VendorScorecard";
 import LiveFeed from "./components/LiveFeed";
 import DataStatus from "./components/DataStatus";
 import Login from "./pages/Login";
 import { Link2, RotateCcw, LogOut, User } from "lucide-react";
-import { BACKEND_URL } from "./config";
+import { api } from "./services/api";
 import "./App.css";
 
 const PrivateRoute = ({ children }) => {
@@ -29,8 +29,7 @@ function DashboardLayout() {
   const handleReset = async () => {
     setResetError(false);
     try {
-      const res = await fetch(`${BACKEND_URL}/reset`, { method: "POST" });
-      if (!res.ok) throw new Error(`Reset answered ${res.status}`);
+      await api("/reset", { method: "POST" });
       dispatch({ type: "RESET" });
       reload();
     } catch (err) {
@@ -70,10 +69,12 @@ function DashboardLayout() {
 
         <div className="navbar-right flex items-center gap-4">
           {resetError && <span role="alert" className="text-xs text-rose-400">Reset failed</span>}
-          <button onClick={handleReset} className="text-gray-400 hover:text-white flex items-center gap-2 text-sm transition-colors">
-            <RotateCcw size={16} />
-            Reset Demo
-          </button>
+          {user?.role === "Admin" && (
+            <button onClick={handleReset} className="text-gray-400 hover:text-white flex items-center gap-2 text-sm transition-colors">
+              <RotateCcw size={16} />
+              Reset Demo
+            </button>
+          )}
           <div className="flex items-center gap-3 border-r border-gray-700 pr-4">
              <div className="flex flex-col text-right">
                <span className="text-sm font-medium text-white">{user?.name}</span>
@@ -111,7 +112,9 @@ export default function App() {
         path="/*" 
         element={
           <PrivateRoute>
-            <DashboardLayout />
+            <AppProvider>
+              <DashboardLayout />
+            </AppProvider>
           </PrivateRoute>
         } 
       />
